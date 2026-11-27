@@ -1,4 +1,4 @@
-# NetCanvas — Project Transfer Brief
+# SecuroServ — Project Transfer Brief
 
 **Purpose:** A cross-platform C++ desktop prototype for exploring recorded network-flow data, visualizing communication relationships, and classifying individual flows with a machine-learning model.
 
