@@ -1,0 +1,91 @@
+/* SecuroServ theme — Qt Style Sheet (QSS, CSS-like syntax read by Qt).
+   Black background, near-white text, one red (#e10600) for brand and alerts.
+   Red is reserved for "flagged by the model" so it keeps its meaning. */
+
+* {
+    font-family: "Segoe UI", "Inter", "Noto Sans", "Helvetica Neue", sans-serif;
+    font-size: 10pt;
+}
+QMainWindow, QWidget#Central { background: #0b0b0c; color: #ececec; }
+QLabel { color: #ececec; background: transparent; }
+
+/* Menus */
+QMenuBar { background: #0b0b0c; color: #d7d7db; padding: 2px 6px; }
+QMenuBar::item { padding: 6px 10px; background: transparent; }
+QMenuBar::item:selected { background: #1d1d21; border-radius: 4px; }
+QMenu { background: #141416; color: #ececec; border: 1px solid #2a2a2e; padding: 4px; }
+QMenu::item { padding: 6px 22px; border-radius: 4px; }
+QMenu::item:selected { background: #e10600; color: #ffffff; }
+QMenu::separator { height: 1px; background: #2a2a2e; margin: 4px 8px; }
+
+/* Header strip */
+QFrame#Dashboard { background: #0b0b0c; border-top: 1px solid #1e1e22; border-bottom: 2px solid #e10600; }
+QLabel#AppTitle { font-size: 19pt; font-weight: 700; color: #ffffff; }
+QLabel#AppSub { color: #9a9aa0; font-size: 9pt; }
+QFrame#StatCard { background: #141416; border: 1px solid #26262a; border-radius: 10px; min-width: 112px; }
+QFrame#StatCard[alert="true"] { background: #2a0705; border: 1px solid #e10600; }
+QLabel#StatValue { font-size: 19pt; font-weight: 700; color: #ffffff; }
+QFrame#StatCard[alert="true"] QLabel#StatValue { color: #ff3b2f; }
+QLabel#StatCaption { color: #9a9aa0; font-size: 9pt; }
+
+/* Panels */
+QFrame#Panel, QWidget#Panel, QFrame#DetailsPanel {
+    background: #121214; border: 1px solid #232327; border-radius: 10px;
+}
+QLabel#PanelTitle { color: #ffffff; font-size: 10.5pt; font-weight: 600; }
+QLabel#Muted, QLabel#Legend { color: #8a8a92; font-size: 9pt; }
+QLabel#ScopeLabel { color: #ff6b5e; font-weight: 600; }
+
+/* Details */
+QLabel#DetailsHeading { font-size: 15pt; font-weight: 700; color: #ffffff; }
+QLabel#DetailsHeading[alert="true"] { color: #ff3b2f; }
+QLabel#DetailsSub { color: #9a9aa0; font-size: 9pt; }
+QLabel#FormKey { color: #9a9aa0; }
+QLabel#FormValue { color: #ececec; font-weight: 500; }
+QLabel#Note {
+    color: #cfcfd4; background: #1a1012; border-left: 3px solid #e10600;
+    padding: 8px 10px; font-size: 9pt;
+}
+
+/* Graph */
+QGraphicsView { border: none; background: #0b0b0c; border-radius: 6px; }
+
+/* Table */
+QTableWidget, QTableView {
+    background: #0f0f11; alternate-background-color: #141416; color: #e2e2e6;
+    border: none; selection-background-color: #5c0b07; selection-color: #ffffff;
+}
+QHeaderView::section {
+    background: #161618; color: #9a9aa0; border: none; border-bottom: 1px solid #2a2a2e;
+    padding: 6px 8px; font-weight: 600;
+}
+QTableCornerButton::section { background: #161618; border: none; }
+
+/* Controls */
+QPushButton, QComboBox {
+    background: #1a1a1d; color: #ececec; border: 1px solid #2e2e33; border-radius: 6px;
+    padding: 5px 12px; min-height: 22px;
+}
+QPushButton:hover, QComboBox:hover { border-color: #e10600; }
+QPushButton:pressed { background: #2a0705; }
+QPushButton:focus, QComboBox:focus { border-color: #ff3b2f; }
+QComboBox::drop-down { border: none; width: 20px; }
+QComboBox QAbstractItemView {
+    background: #141416; color: #ececec; border: 1px solid #2a2a2e;
+    selection-background-color: #e10600; selection-color: #ffffff;
+}
+
+/* Splitters, scrollbars, status bar, tooltips */
+QSplitter::handle { background: #0b0b0c; }
+QSplitter::handle:horizontal { width: 10px; }
+QSplitter::handle:vertical { height: 10px; }
+QScrollBar:vertical { background: #0f0f11; width: 10px; margin: 0; }
+QScrollBar::handle:vertical { background: #2e2e33; border-radius: 5px; min-height: 28px; }
+QScrollBar:horizontal { background: #0f0f11; height: 10px; margin: 0; }
+QScrollBar::handle:horizontal { background: #2e2e33; border-radius: 5px; min-width: 28px; }
+QScrollBar::handle:hover { background: #e10600; }
+QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
+QScrollBar::add-page, QScrollBar::sub-page { background: none; }
+QStatusBar { background: #0b0b0c; color: #8a8a92; border-top: 1px solid #1e1e22; }
+QToolTip { background: #141416; color: #ececec; border: 1px solid #e10600; padding: 6px; }
+QMessageBox { background: #111113; }

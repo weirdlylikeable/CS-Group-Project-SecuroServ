@@ -1,15 +1,70 @@
-#include <iostream>
-#include <fstream>
+// SecuroServ — entry point.
+// Sets up the dark red/black theme and opens the main window with demo data.
+//
+// Extra command-line options (handy for docs and CI):
+//   --screenshot <file.png>   save a picture of the window and quit
+//   --select-flagged          select the busiest flagged connection on start
+
+#include "gui/Logo.h"
+#include "gui/MainWindow.h"
+
 #include <QApplication>
-#include <QPushButton>
-#include <QWidget>
+#include <QFile>
+#include <QIcon>
+#include <QPalette>
+#include <QStyleFactory>
+#include <QTimer>
 
-using namespace std;
+static void applyTheme(QApplication& app)
+{
+    app.setStyle(QStyleFactory::create("Fusion"));   // looks the same on Windows and Linux
 
-int main(int argc, char *argv[])
+    // Palette covers dialogs and anything the stylesheet does not reach.
+    QPalette p;
+    p.setColor(QPalette::Window, QColor("#111113"));
+    p.setColor(QPalette::WindowText, QColor("#ececec"));
+    p.setColor(QPalette::Base, QColor("#0f0f11"));
+    p.setColor(QPalette::AlternateBase, QColor("#141416"));
+    p.setColor(QPalette::Text, QColor("#ececec"));
+    p.setColor(QPalette::Button, QColor("#1a1a1d"));
+    p.setColor(QPalette::ButtonText, QColor("#ececec"));
+    p.setColor(QPalette::Highlight, QColor("#e10600"));
+    p.setColor(QPalette::HighlightedText, QColor("#ffffff"));
+    p.setColor(QPalette::ToolTipBase, QColor("#141416"));
+    p.setColor(QPalette::ToolTipText, QColor("#ececec"));
+    p.setColor(QPalette::PlaceholderText, QColor("#8a8a92"));
+    p.setColor(QPalette::Link, QColor("#ff3b2f"));
+    app.setPalette(p);
+
+    QFile qss(":/styles/theme.qss");
+    if (qss.open(QIODevice::ReadOnly | QIODevice::Text))
+        app.setStyleSheet(QString::fromUtf8(qss.readAll()));
+}
+
+int main(int argc, char* argv[])
 {
     QApplication app(argc, argv);
-    QPushButton button("Hello World");
-    button.show();
+    QApplication::setApplicationName("SecuroServ");
+    QApplication::setOrganizationName("SecuroServ Team");
+    applyTheme(app);
+    app.setWindowIcon(QIcon(securoServLogo(256)));
+
+    MainWindow window;
+    window.resize(1360, 860);
+    window.loadDemoData();
+    window.show();
+
+    const QStringList args = app.arguments();
+    if (args.contains("--select-flagged"))
+        window.selectFirstFlaggedEdge();
+
+    const int shot = args.indexOf("--screenshot");
+    if (shot >= 0 && shot + 1 < args.size()) {
+        const QString path = args.at(shot + 1);
+        QTimer::singleShot(800, &window, [&window, path] {
+            window.grab().save(path);
+            QApplication::quit();
+        });
+    }
     return app.exec();
-}   
+}
