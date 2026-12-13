@@ -4,7 +4,7 @@
 
 **Status:** Proposed semester-project direction; confirm with the team before treating every technical choice as frozen.
 
-**Deadline:** 26 days from the team's agreed start date.
+**Deadline:** 18th December.
 
 **Team:** Initially four people; three use Windows; two have little or no technical experience; all are willing to contribute about two hours per day. The project must remain finishable by two people if two members withdraw.
 

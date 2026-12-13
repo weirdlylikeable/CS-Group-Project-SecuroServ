@@ -45,7 +45,6 @@ int main(int argc, char* argv[])
 {
     QApplication app(argc, argv);
     QApplication::setApplicationName("SecuroServ");
-    QApplication::setOrganizationName("SecuroServ Team");
     applyTheme(app);
     app.setWindowIcon(QIcon(securoServLogo(256)));
 
