@@ -115,7 +115,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--hot);outline-offset
           <button class="primary" id="si-btn" type="submit" disabled>Sign in</button>
         </form>
         <p class="switch">New to SecuroServ? <button class="link" type="button" data-go="create">Create an account</button></p>
-        <p class="demo">Demo account: <code>demo@giki.edu.pk</code> / <code>Secure-Flows-26</code></p>
+        <p class="demo">First time here? Create an account; it is kept only in this browser.</p>
       </section>
 
       <section id="view-create" aria-labelledby="t-create" hidden>
@@ -198,7 +198,7 @@ async function signIn(email,pw){
   u.failed=0;u.lockedUntil='';u.lastSignIn=new Date(now).toISOString();saveUsers(users);
   return {status:'ok',name:u.name};
 }
-async function seedDemo(){const users=loadUsers();if(Object.keys(users).length===0&&canHash)await createAccount('Demo User','demo@giki.edu.pk','Secure-Flows-26')}
+
 
 /* ---------- Page ---------- */
 const $=id=>document.getElementById(id);
@@ -287,7 +287,7 @@ try{const last=localStorage.getItem(LAST);if(last){$('si-email').value=last;$('s
 if(!canHash)setBanner($('si-banner'),"This browser can't hash passwords on this page, so sign-in is turned off.",true);
 show(location.hash==='#create'?'create':'signin');
 updateSignIn();updateCreate();
-seedDemo().then(()=>{updateSignIn();updateCreate()});
+
 
 /* ---------- 3D globe beside the form ---------- */
 const canvas=$('gl'),side=document.querySelector('.brand-side');
