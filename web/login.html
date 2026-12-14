@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SecuroServ Sign In</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE a calm, strict door into a security tool
+   IDEA the badge reader at an operations-room door: dark wall, one lit panel
+   PICTURE the form itself, beside the same 3D endpoint globe as the home page
+   COLOUR black #0a0a0b, panel #111113, white ink, red #e10600 for brand and errors only
+   TYPE Archivo 800 display + Inter text
+   LAYOUT laptop: globe panel left 45%, form right; phone: brand strip, form */
+:root{color-scheme:dark;--bg:#0a0a0b;--panel:#111113;--field:#0b0b0c;--line:#2e2e33;--ink:#f2f2f3;--mute:#a3a3aa;--red:#e10600;--hot:#ff3b2f;--err:#ff6b5e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Archivo,Inter,system-ui,sans-serif;font-weight:800;letter-spacing:-.02em;line-height:1.05;margin:0}
+a{color:inherit}
+button,input{font:inherit}
+a:focus-visible,button:focus-visible{outline:3px solid var(--hot);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.shell{display:grid;grid-template-columns:minmax(0,45fr) minmax(0,55fr);min-height:100%}
+.brand-side{position:relative;overflow:hidden;background:radial-gradient(80% 70% at 70% 75%,#2a0604 0%,#0a0a0b 65%);border-right:1px solid #1e1e22;display:flex;flex-direction:column;justify-content:space-between;padding:32px}
+.brand-side canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.brand{position:relative;z-index:1;display:flex;align-items:center;gap:12px;font:800 22px Archivo,sans-serif;text-decoration:none;color:#fff;align-self:flex-start}
+.brand img{width:40px;height:40px}
+.brand-copy{position:relative;z-index:1;max-width:26em}
+.brand-copy h2{font-size:clamp(26px,2.6vw,34px);color:#fff}
+.brand-copy p{color:var(--mute);margin:10px 0 0;font-size:15px}
+.nogl .brand-side{background:radial-gradient(circle at 60% 50%,transparent 0 22%,rgba(225,6,0,.45) 22.3% 22.7%,transparent 23%),radial-gradient(80% 70% at 70% 75%,#2a0604 0%,#0a0a0b 65%)}
+@media (max-width:820px){
+.shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
+.brand-side{min-height:0;padding:18px 20px;border-right:0;border-bottom:2px solid var(--red);flex-direction:row;align-items:center}
+.brand-side canvas,.brand-copy{display:none}
+}
+</style>
+<div class="shell" id="shell">
+  <aside class="brand-side" aria-label="SecuroServ">
+    <canvas id="gl" aria-hidden="true"></canvas>
+    <a class="brand" href="index.html"><img src="logo.svg" alt="">SecuroServ</a>
+    <div class="brand-copy"><h2>Network flow explorer</h2><p>For GIKI accounts only. Sign in with your @giki.edu.pk email to open the explorer.</p></div>
+  </aside>
+
+<style>
+.form-side{display:flex;flex-direction:column;justify-content:center;padding:clamp(28px,5vw,64px) max(5vw,20px);background:var(--panel)}
+.card{width:100%;max-width:460px;margin:0 auto}
+.card h1{font-size:clamp(32px,3.4vw,42px);color:#fff}
+.sub{color:var(--mute);margin:8px 0 26px}
+.field{margin-bottom:16px}
+.field label{display:block;font-weight:600;font-size:15px;color:#d7d7db;margin-bottom:6px}
+.inp{position:relative}
+.inp input{width:100%;min-height:48px;padding:11px 14px;background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:10px;font-size:16px;outline:none}
+.inp input:hover{border-color:#45454c}
+.inp input:focus{border-color:#a3a3aa;box-shadow:0 0 0 3px rgba(163,163,170,.18)}
+.inp input[aria-invalid=true]{border-color:var(--hot);background:#140606}
+.inp input[aria-invalid=true]:focus{box-shadow:0 0 0 3px rgba(255,59,47,.2)}
+.inp .eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);min-height:36px;min-width:58px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--mute);font-weight:600;font-size:14px;cursor:pointer}
+.inp .eye:hover{color:#fff;background:#1d1d21}
+.inp input.has-eye{padding-right:74px}
+.hint{font-size:14px;color:var(--mute);margin-top:6px}
+.hint.err{color:var(--err)}
+.hint:empty{display:none}
+.row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px;margin:-4px 0 18px}
+.check{display:inline-flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;color:#cfcfd4;font-size:15px}
+.check input{appearance:none;width:20px;height:20px;margin:0;border:1.5px solid #4a4a52;border-radius:5px;background:var(--field);display:grid;place-content:center;cursor:pointer}
+.check input:checked{background:var(--red);border-color:var(--red)}
+.check input:checked::after{content:"";width:10px;height:6px;border:2px solid #fff;border-top:0;border-right:0;transform:rotate(-45deg) translate(1px,-1px)}
+.check input:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.banner{border-left:3px solid #8a8a92;background:#18181b;padding:11px 14px;border-radius:0 8px 8px 0;margin-bottom:14px;font-size:15px}
+.banner.err{border-left-color:var(--red);background:#1f0807;color:#ffd6d1}
+.banner:empty{display:none}
+.primary{width:100%;min-height:50px;border:0;border-radius:10px;background:var(--red);color:#fff;font-weight:600;font-size:16px;cursor:pointer}
+.primary:hover:not(:disabled){background:var(--hot)}
+.primary:disabled{background:#2a0d0b;color:#7a6a69;cursor:not-allowed}
+.switch{margin-top:18px;color:var(--mute);font-size:15px}
+.link{border:0;background:none;padding:6px 2px;color:var(--err);font-weight:600;cursor:pointer;font-size:15px}
+.link:hover{color:#fff;text-decoration:underline}
+.rules{list-style:none;padding:0;margin:10px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px;font-size:14px}
+.rules li{color:#8a8a92;display:flex;gap:8px}
+.rules li::before{content:"•";width:12px;text-align:center}
+.rules li.met{color:#ececec}
+.rules li.met::before{content:"✓"}
+.note{margin-top:28px;padding-top:14px;border-top:1px solid #232327;font-size:13px;color:#8a8a92}
+.demo{margin-top:8px;font-size:13px;color:#8a8a92}
+.demo code{color:#d7d7db;font-size:13px}
+[hidden]{display:none!important}
+@media (max-width:480px){.rules{grid-template-columns:minmax(0,1fr)}}
+</style>
+  <main class="form-side">
+    <div class="card">
+
+      <section id="view-signin" aria-labelledby="t-signin">
+        <h1 id="t-signin">Sign in</h1>
+        <p class="sub">Use your @giki.edu.pk email and SecuroServ password.</p>
+        <form id="signin" novalidate>
+          <div class="field"><label for="si-email">Email</label>
+            <div class="inp"><input id="si-email" type="email" autocomplete="username" placeholder="name@giki.edu.pk" aria-describedby="si-email-hint" required></div>
+            <p class="hint" id="si-email-hint" aria-live="polite"></p></div>
+          <div class="field"><label for="si-pw">Password</label>
+            <div class="inp"><input id="si-pw" class="has-eye" type="password" autocomplete="current-password" placeholder="Password" required><button class="eye" type="button" aria-controls="si-pw" aria-pressed="false">Show</button></div></div>
+          <div class="row"><label class="check"><input id="si-remember" type="checkbox">Remember me</label></div>
+          <p class="banner" id="si-banner" role="alert"></p>
+          <button class="primary" id="si-btn" type="submit" disabled>Sign in</button>
+        </form>
+        <p class="switch">New to SecuroServ? <button class="link" type="button" data-go="create">Create an account</button></p>
+        <p class="demo">Demo account: <code>demo@giki.edu.pk</code> / <code>Secure-Flows-26</code></p>
+      </section>
+
+      <section id="view-create" aria-labelledby="t-create" hidden>
+        <h1 id="t-create">Create an account</h1>
+        <p class="sub">Only @giki.edu.pk email addresses can register.</p>
+        <form id="create" novalidate>
+          <div class="field"><label for="cr-name">Full name</label>
+            <div class="inp"><input id="cr-name" autocomplete="name" placeholder="Full name" aria-describedby="cr-name-hint" required></div>
+            <p class="hint" id="cr-name-hint"></p></div>
+          <div class="field"><label for="cr-email">Email</label>
+            <div class="inp"><input id="cr-email" type="email" autocomplete="username" placeholder="name@giki.edu.pk" aria-describedby="cr-email-hint" required></div>
+            <p class="hint" id="cr-email-hint" aria-live="polite"></p></div>
+          <div class="field"><label for="cr-pw">Password</label>
+            <div class="inp"><input id="cr-pw" class="has-eye" type="password" autocomplete="new-password" placeholder="Choose a password" aria-describedby="cr-rules" required><button class="eye" type="button" aria-controls="cr-pw" aria-pressed="false">Show</button></div>
+            <ul class="rules" id="cr-rules" aria-live="polite"></ul></div>
+          <div class="field"><label for="cr-confirm">Confirm password</label>
+            <div class="inp"><input id="cr-confirm" type="password" autocomplete="new-password" placeholder="Type it again" aria-describedby="cr-confirm-hint" required></div>
+            <p class="hint" id="cr-confirm-hint"></p></div>
+          <p class="banner" id="cr-banner" role="alert"></p>
+          <button class="primary" id="cr-btn" type="submit" disabled>Create account</button>
+        </form>
+        <p class="switch">Already have an account? <button class="link" type="button" data-go="signin">Sign in</button></p>
+      </section>
+
+      <p class="note">Prototype: accounts are kept only in this browser, with salted, hashed passwords. Use a new password, not your GIKI portal password.</p>
+    </div>
+  </main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+/* ---------- Rules (same as src/auth/AuthRules.cpp in the Qt app) ---------- */
+const DOMAINS=['giki.edu.pk'];
+const MIN_LEN=10,MAX_FAILS=5,LOCK_MIN=5,ITER=100000;
+const norm=e=>e.trim().toLowerCase();
+const EMAIL_RE=/^[a-z0-9](?:[a-z0-9._%+-]{0,62}[a-z0-9])?@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/;
+const checkEmail=e=>{const v=norm(e);if(!v)return 'empty';const m=v.match(EMAIL_RE);if(!m||v.includes('..'))return 'format';return DOMAINS.includes(m[1])?'':'domain'};
+const emailText=p=>({empty:'Enter your email address.',format:"That doesn't look like an email address.",domain:'Only '+DOMAINS.map(d=>'@'+d).join(', ')+' addresses can sign in.'})[p]||'';
+const looksFinished=e=>e.includes('@')&&e.split('@')[1].includes('.');
+const checkPw=(pw,email)=>{
+  const c={len:pw.length>=MIN_LEN,up:false,low:false,dig:false,sym:false,space:true,name:true};
+  for(const ch of pw){if(/\s/.test(ch))c.space=false;else if(ch!==ch.toLowerCase())c.up=true;else if(ch!==ch.toUpperCase())c.low=true;else if(/[0-9]/.test(ch))c.dig=true;else c.sym=true}
+  const nm=norm(email).split('@')[0];if(nm.length>=3&&pw.toLowerCase().includes(nm))c.name=false;
+  c.ok=c.len&&c.up&&c.low&&c.dig&&c.sym&&c.space&&c.name;return c;
+};
+const checkName=n=>{const v=n.replace(/\s+/g,' ').trim();return v.length<2?'Enter your full name.':v.length>80?'Keep the name under 80 characters.':''};
+const RULES=[['len','At least 10 characters'],['up','An upper-case letter'],['low','A lower-case letter'],['dig','A number'],['sym','A symbol, such as - ! @ #'],['spn','No spaces, and not your email name']];
+
+/* ---------- Storage: this browser only ---------- */
+const KEY='securoserv.users.v1',LAST='securoserv.lastEmail',SESSION='securoserv.session';
+let memUsers={};
+const loadUsers=()=>{try{return JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){return memUsers}};
+const saveUsers=u=>{memUsers=u;try{localStorage.setItem(KEY,JSON.stringify(u));return true}catch(e){return false}};
+const b64=buf=>btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const canHash=!!(window.crypto&&crypto.subtle);
+async function derive(pw,salt,iter){
+  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);
+  return b64(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:iter},key,256));
+}
+const same=(a,b)=>{if(a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0};
+async function createAccount(name,email,pw){
+  const users=loadUsers(),e=norm(email);
+  if(users[e])return {ok:false,msg:'An account with this email already exists. Sign in instead.'};
+  const salt=crypto.getRandomValues(new Uint8Array(16));
+  users[e]={name:name.replace(/\s+/g,' ').trim(),salt:b64(salt),hash:await derive(pw,salt,ITER),iterations:ITER,created:new Date().toISOString(),failed:0,lockedUntil:''};
+  return saveUsers(users)?{ok:true,msg:'Account created. Sign in to continue.'}:{ok:true,msg:'Account created for this visit only: this browser is not keeping saved data.'};
+}
+async function signIn(email,pw){
+  const users=loadUsers(),e=norm(email),u=users[e],now=Date.now();
+  if(!u){await derive(pw,new Uint8Array(16),ITER);return {status:'wrong',msg:'Email or password is incorrect.'}}
+  if(u.lockedUntil&&now<Date.parse(u.lockedUntil))return {status:'locked',until:Date.parse(u.lockedUntil)};
+  if(!same(await derive(pw,unb64(u.salt),u.iterations),u.hash)){
+    u.failed=(u.failed||0)+1;let r;
+    if(u.failed>=MAX_FAILS){u.failed=0;u.lockedUntil=new Date(now+LOCK_MIN*60000).toISOString();r={status:'locked',until:now+LOCK_MIN*60000}}
+    else r={status:'wrong',left:MAX_FAILS-u.failed,msg:'Email or password is incorrect.'};
+    saveUsers(users);return r;
+  }
+  u.failed=0;u.lockedUntil='';u.lastSignIn=new Date(now).toISOString();saveUsers(users);
+  return {status:'ok',name:u.name};
+}
+async function seedDemo(){const users=loadUsers();if(Object.keys(users).length===0&&canHash)await createAccount('Demo User','demo@giki.edu.pk','Secure-Flows-26')}
+
+/* ---------- Page ---------- */
+const $=id=>document.getElementById(id);
+const setField=(input,hint,msg,err)=>{input.setAttribute('aria-invalid',err?'true':'false');hint.textContent=msg;hint.classList.toggle('err',!!err)};
+const setBanner=(el,msg,err)=>{el.textContent=msg;el.classList.toggle('err',!!err)};
+
+const views={signin:$('view-signin'),create:$('view-create')};
+const show=v=>{
+  for(const k in views)views[k].hidden=k!==v;
+  document.title=v==='create'?'Create account · SecuroServ':'SecuroServ Sign In';
+  if(v==='create'){if(!$('cr-email').value&&!checkEmail($('si-email').value))$('cr-email').value=$('si-email').value;updateCreate();$('cr-name').focus()}
+  else ($('si-email').value?$('si-pw'):$('si-email')).focus();
+};
+document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.go;try{history.replaceState(null,'',v==='create'?'#create':location.pathname)}catch(e){}show(v)}));
+addEventListener('hashchange',()=>show(location.hash==='#create'?'create':'signin'));
+
+document.querySelectorAll('.eye').forEach(b=>b.addEventListener('click',()=>{
+  const inp=$(b.getAttribute('aria-controls')),on=inp.type==='password';
+  inp.type=on?'text':'password';b.textContent=on?'Hide':'Show';b.setAttribute('aria-pressed',String(on));inp.focus();
+}));
+
+// Sign in
+let lockedUntil=0,lockedEmail='',lockTimer=null;
+const lockedNow=()=>Date.now()<lockedUntil&&norm($('si-email').value)===lockedEmail;
+const updateSignIn=()=>{
+  const v=$('si-email').value,p=checkEmail(v),show=p==='domain'||(p==='format'&&looksFinished(v));
+  setField($('si-email'),$('si-email-hint'),show?emailText(p):'',show);
+  $('si-btn').disabled=lockedNow()||!!p||!$('si-pw').value||!canHash;
+  if(lockTimer&&!lockedNow()&&$('si-banner').classList.contains('err'))setBanner($('si-banner'),'',false);
+  if(lockTimer&&lockedNow())tick();
+};
+['si-email','si-pw'].forEach(id=>$(id).addEventListener('input',updateSignIn));
+const tick=()=>{
+  const left=Math.ceil((lockedUntil-Date.now())/1000);
+  if(left<=0){clearInterval(lockTimer);lockTimer=null;lockedUntil=0;lockedEmail='';setBanner($('si-banner'),'You can try again now.',false);updateSignIn();return}
+  if(norm($('si-email').value)!==lockedEmail)return;   // a different account isn't locked
+  setBanner($('si-banner'),`Too many wrong passwords. Try again in ${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}.`,true);
+  $('si-btn').disabled=true;
+};
+$('signin').addEventListener('submit',async e=>{
+  e.preventDefault();if($('si-btn').disabled)return;
+  const btn=$('si-btn');btn.disabled=true;btn.textContent='Checking…';
+  let r;try{r=await signIn($('si-email').value,$('si-pw').value)}catch(err){r={status:'wrong',msg:'Something went wrong while checking the password. Try again.'}}
+  btn.textContent='Sign in';
+  if(r.status==='ok'){
+    try{if($('si-remember').checked)localStorage.setItem(LAST,norm($('si-email').value));else localStorage.removeItem(LAST)}catch(e){}
+    try{sessionStorage.setItem(SESSION,JSON.stringify({name:r.name,email:norm($('si-email').value),at:new Date().toISOString()}))}catch(e){}
+    setBanner($('si-banner'),'Signed in. Opening SecuroServ…',false);
+    $('si-pw').value='';location.href='index.html';return;
+  }
+  $('si-pw').value='';
+  if(r.status==='locked'){lockedUntil=r.until;lockedEmail=norm($('si-email').value);tick();if(!lockTimer)lockTimer=setInterval(tick,1000);return}
+  let msg=r.msg;if(r.left&&r.left<=2)msg+=` ${r.left} more wrong attempt${r.left===1?'':'s'} will lock the account for ${LOCK_MIN} minutes.`;
+  setBanner($('si-banner'),msg,true);updateSignIn();$('si-pw').focus();
+});
+
+// Create account
+$('cr-rules').innerHTML=RULES.map(([k,t])=>`<li data-k="${k}">${t}</li>`).join('');
+const updateCreate=()=>{
+  const name=$('cr-name').value,email=$('cr-email').value,pw=$('cr-pw').value,conf=$('cr-confirm').value;
+  const nErr=name?checkName(name):'';setField($('cr-name'),$('cr-name-hint'),nErr,!!nErr);
+  const p=checkEmail(email),exists=!p&&!!loadUsers()[norm(email)];
+  const eMsg=(p==='domain'||(p==='format'&&looksFinished(email)))?emailText(p):exists?'This email already has an account. Sign in instead.':'';
+  setField($('cr-email'),$('cr-email-hint'),eMsg,!!eMsg);
+  const c=checkPw(pw,email);c.spn=c.space&&c.name&&pw.length>0;
+  document.querySelectorAll('#cr-rules li').forEach(li=>li.classList.toggle('met',!!c[li.dataset.k]));
+  const mismatch=conf&&conf!==pw;setField($('cr-confirm'),$('cr-confirm-hint'),mismatch?"The passwords don't match.":'',mismatch);
+  $('cr-btn').disabled=!!checkName(name)||!!p||exists||!c.ok||!conf||mismatch||!canHash;
+};
+['cr-name','cr-email','cr-pw','cr-confirm'].forEach(id=>$(id).addEventListener('input',updateCreate));
+$('create').addEventListener('submit',async e=>{
+  e.preventDefault();if($('cr-btn').disabled)return;
+  const btn=$('cr-btn');btn.disabled=true;btn.textContent='Creating…';
+  let r;try{r=await createAccount($('cr-name').value,$('cr-email').value,$('cr-pw').value)}catch(err){r={ok:false,msg:'Something went wrong while saving the account. Try again.'}}
+  btn.textContent='Create account';
+  if(!r.ok){setBanner($('cr-banner'),r.msg,true);updateCreate();return}
+  $('si-email').value=norm($('cr-email').value);$('si-pw').value='';
+  ['cr-name','cr-email','cr-pw','cr-confirm'].forEach(id=>$(id).value='');
+  setBanner($('cr-banner'),'',false);setBanner($('si-banner'),r.msg,false);
+  try{history.replaceState(null,'',location.pathname)}catch(e){}
+  show('signin');updateSignIn();
+});
+
+// Start
+try{const last=localStorage.getItem(LAST);if(last){$('si-email').value=last;$('si-remember').checked=true}}catch(e){}
+if(!canHash)setBanner($('si-banner'),"This browser can't hash passwords on this page, so sign-in is turned off.",true);
+show(location.hash==='#create'?'create':'signin');
+updateSignIn();updateCreate();
+seedDemo().then(()=>{updateSignIn();updateCreate()});
+
+/* ---------- 3D globe beside the form ---------- */
+const canvas=$('gl'),side=document.querySelector('.brand-side');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+let renderer=null;
+try{if(window.THREE)renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true})}catch(err){renderer=null}
+if(!renderer){$('shell').classList.add('nogl')}else{
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,1,.1,100);cam.position.set(0,0,10);
+  const g=new THREE.Group();scene.add(g);const R=2.2;
+  g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(R*.995,3),new THREE.MeshBasicMaterial({color:0x1e1e23,wireframe:true,transparent:true,opacity:.55})));
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(R*.98,48,32),new THREE.MeshBasicMaterial({color:0x0a0a0b,transparent:true,opacity:.75})));
+  const N=72,pts=[];
+  for(let i=0;i<N;i++){const y=1-2*(i+.5)/N,r=Math.sqrt(1-y*y),a=i*2.39996;pts.push(new THREE.Vector3(Math.cos(a)*r*R,y*R,Math.sin(a)*r*R))}
+  const seg=[];
+  pts.forEach((p,i)=>pts.map((q,j)=>({j,d:p.distanceTo(q)})).filter(o=>o.j!==i).sort((a,b)=>a.d-b.d).slice(0,2).forEach(o=>seg.push(p.x,p.y,p.z,pts[o.j].x,pts[o.j].y,pts[o.j].z)));
+  const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(seg,3));
+  g.add(new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:0x6a6a74,transparent:true,opacity:.5})));
+  const inst=new THREE.InstancedMesh(new THREE.SphereGeometry(.045,12,8),new THREE.MeshBasicMaterial({color:0xe4e4e7}),N),m4=new THREE.Matrix4();
+  pts.forEach((p,i)=>{m4.makeTranslation(p.x,p.y,p.z);inst.setMatrixAt(i,m4)});g.add(inst);
+  const red=new THREE.MeshBasicMaterial({color:0xe10600});
+  const ti=40,target=pts[ti];
+  const near=pts.map((q,j)=>({j,d:q.distanceTo(target)})).sort((a,b)=>a.d-b.d);
+  const ai=near.reduce((b,o)=>Math.abs(o.d-R*1.5)<Math.abs(b.d-R*1.5)?o:b).j;
+  [ti,ai].forEach(i=>{const s=new THREE.Mesh(new THREE.SphereGeometry(.1,20,14),red);s.position.copy(pts[i]);g.add(s)});
+  const arcs=[ti,...near.slice(3,6).map(o=>o.j)].map((vi,n)=>{
+    const a=pts[ai],b=pts[vi],mid=a.clone().add(b).multiplyScalar(.5).setLength(R*1.28);
+    const c=new THREE.QuadraticBezierCurve3(a,mid,b);
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(c,64,n?.011:.018,8,false),new THREE.MeshBasicMaterial({color:n?0xe10600:0xff3b2f})));
+    const pk=new THREE.Mesh(new THREE.SphereGeometry(.035,10,8),new THREE.MeshBasicMaterial({color:0xffd6d1}));g.add(pk);
+    return {c,pk,o:n*.27};
+  });
+  g.quaternion.setFromUnitVectors(pts[ai].clone().add(target).normalize(),new THREE.Vector3(-.3,.15,1).normalize());
+  const fit=()=>{const W=side.clientWidth,H=side.clientHeight;if(!W||!H)return;renderer.setSize(W,H,false);cam.aspect=W/H;
+    const halfH=Math.tan(THREE.MathUtils.degToRad(cam.fov/2))*cam.position.z;cam.zoom=Math.min(halfH*cam.aspect*.7/R,halfH*.5/R);cam.updateProjectionMatrix()};
+  const roGl=new ResizeObserver(fit);roGl.observe(side);fit();
+  let visible=true,running=false,t=0;const clock=new THREE.Clock();
+  const io=new IntersectionObserver(es=>{visible=es[0].isIntersecting&&side.clientWidth>0&&getComputedStyle(canvas).display!=='none';if(visible)loop()});io.observe(side);
+  const frame=()=>{const dt=Math.min(clock.getDelta(),.05);if(!reduce.matches){t+=dt;g.rotation.y+=dt*.06}
+    for(const a of arcs)a.pk.position.copy(a.c.getPoint((a.o+t*.28)%1));
+    renderer.render(scene,cam)};
+  const loop=()=>{if(running)return;running=true;clock.getDelta();const step=()=>{if(!visible){running=false;return}frame();requestAnimationFrame(step)};requestAnimationFrame(step)};
+  loop();
+}
+}
+</script>
+</body>
+</html>

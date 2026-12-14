@@ -26,19 +26,22 @@
 namespace {
 QString pct(double x) { return QString::number(x * 100.0, 'f', 1) + "%"; }
 
-// "DoS Hulk (30), BENIGN (2)" — most common first
+// "DoS Hulk (30)\nBENIGN (2)" — one per line, most common first, at most 4 lines
 QString countSummary(const std::map<QString, int>& counts)
 {
     std::vector<std::pair<QString, int>> v(counts.begin(), counts.end());
     std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.second > b.second; });
     QStringList parts;
-    for (auto& [name, n] : v)
-        parts << QString("%1 (%2)").arg(name).arg(n);
-    return parts.join(", ");
+    for (std::size_t i = 0; i < v.size() && i < 4; ++i)
+        parts << QString("%1 (%2)").arg(v[i].first).arg(v[i].second);
+    if (v.size() > 4)
+        parts << QString("+ %1 more").arg(v.size() - 4);
+    return parts.join("\n");
 }
 
 const char* kRedMeaning =
-    "Red means at least one flow here was classified ATTACK by the KNN model. "
+    "Red means at least one flow here got an attack score at or above the gradient-boosting "
+    "model's threshold, so it was classified ATTACK. "
     "It is not confirmation that the connection or host is malicious.";
 }
 
@@ -52,6 +55,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     openAct->setShortcut(QKeySequence::Open);
     file->addAction("Load &demo data", this, &MainWindow::loadDemoData);
     file->addSeparator();
+    file->addAction("Sign &out", this, &MainWindow::signOutRequested);
     QAction* quitAct = file->addAction("&Quit", qApp, &QApplication::quit);
     quitAct->setShortcut(QKeySequence::Quit);
 
@@ -127,6 +131,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     setCentralWidget(central);
 
     statusBar()->showMessage("Educational prototype · not a production intrusion-detection system");
+    m_userLabel = new QLabel();
+    m_userLabel->setObjectName("Muted");
+    statusBar()->addPermanentWidget(m_userLabel);
 
     // ---- Wiring --------------------------------------------------------
     connect(m_graph, &NetworkGraph::nodeClicked, this, &MainWindow::showNodeDetails);
@@ -135,14 +142,20 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     connect(m_table, &FlowTable::scopeCleared, this, [this] { m_graph->scene()->clearSelection(); });
 }
 
+void MainWindow::setSignedInUser(const QString& name, const QString& email)
+{
+    m_userLabel->setText(email.isEmpty() ? QString()
+                                         : QString("Signed in as %1 (%2)  ").arg(name.toHtmlEscaped(), email));
+}
+
 void MainWindow::loadDemoData()
 {
     auto flows = demo::makeFlows();
     auto predictions = demo::makePredictions(flows);
     auto graph = demo::buildGraph(flows, predictions);
     m_demo = true;
-    setData(std::move(flows), std::move(predictions), std::move(graph),
-            "Demo data · made-up flows in CIC-IDS2017 style · KNN k = 5 (simulated)");
+    setData(std::move(flows), std::move(predictions), std::move(graph), demo::makeModelInfo(),
+            "Demo data · made-up flows in CIC-IDS2017 style · gradient boosting (simulated)");
 }
 
 void MainWindow::openCsv()
@@ -154,24 +167,25 @@ void MainWindow::openCsv()
 
     // INTEGRATION POINT — when the data and ML modules are ready:
     //   auto flows = loadFlows(path.toStdString());          // CsvReader
-    //   auto graph = buildNetworkGraph(flows);                // FlowProcessor
-    //   auto predictions = predictFlows(flows);               // KnnClassifier
+    //   auto predictions = predictFlows(m_trainedModel, flows);   // GradientBoosting
+    //   auto graph = buildNetworkGraph(flows, predictions);   // FlowProcessor (fills flagged counts)
     //   m_demo = false;
     //   setData(std::move(flows), std::move(predictions), std::move(graph),
-    //           QFileInfo(path).fileName());
+    //           describeModel(m_trainedModel), QFileInfo(path).fileName());
     QMessageBox::information(this, "CSV reader not connected yet",
         QString("Selected: %1\n\nThe CSV reader (src/data/CsvReader.cpp) is not connected to the "
                 "interface yet, so the demo data stays on screen.\n\nSee MainWindow::openCsv() for "
-                "where to call loadFlows(), buildNetworkGraph() and predictFlows().")
+                "where to call loadFlows(), predictFlows() and buildNetworkGraph().")
             .arg(QFileInfo(path).fileName()));
 }
 
 void MainWindow::setData(std::vector<FlowRecord> flows, std::vector<Prediction> predictions,
-                         GraphData graph, const QString& sourceDescription)
+                         GraphData graph, ModelInfo model, const QString& sourceDescription)
 {
     m_flows = std::move(flows);
     m_predictions = std::move(predictions);
     m_graphData = std::move(graph);
+    m_model = std::move(model);
 
     std::set<int> protocols;
     int flagged = 0;
@@ -207,10 +221,16 @@ void MainWindow::showOverview()
     const double precision = (tp + fp) ? double(tp) / (tp + fp) : 0.0;
     const double recall = (tp + fn) ? double(tp) / (tp + fn) : 0.0;
     const double f1 = (precision + recall) > 0 ? 2 * precision * recall / (precision + recall) : 0.0;
-    const int k = m_predictions.empty() ? 0 : m_predictions.front().neighbourCount;
+    QStringList top;
+    for (std::size_t i = 0; i < m_model.featureImportance.size() && i < 3; ++i)
+        top << QString("%1 (%2)").arg(QString::fromStdString(m_model.featureImportance[i].first),
+                                      QString::number(m_model.featureImportance[i].second * 100, 'f', 0) + "%");
 
     DetailsPanel::Rows rows = {
-        {"Classifier", QString("K-nearest neighbours, k = %1").arg(k)},
+        {"Classifier", QString::fromStdString(m_model.name)},
+        {"Trees", QString("%1, depth %2").arg(m_model.treeCount).arg(m_model.maxDepth)},
+        {"Learning rate", QString::number(m_model.learningRate, 'g', 3)},
+        {"Threshold", QString("Score ≥ %1 is ATTACK").arg(m_model.threshold, 0, 'f', 2)},
         {"Precision", pct(precision)},
         {"Recall", pct(recall)},
         {"F1 score", QString::number(f1, 'f', 3)},
@@ -218,6 +238,7 @@ void MainWindow::showOverview()
         {"False alarms", QString::number(fp)},
         {"Missed attacks", QString::number(fn)},
         {"Correctly benign", QString::number(tn)},
+        {"Top features", top.isEmpty() ? "–" : top.join("\n")},
     };
     const QString note = m_demo
         ? "Demo numbers are simulated, not measured. Replace them with ModelEvaluator results "
@@ -236,6 +257,7 @@ void MainWindow::showNodeDetails(int nodeIndex)
 
     std::vector<std::size_t> ids;
     int connections = 0, asSource = 0, asDest = 0;
+    double highest = 0;
     std::map<QString, int> protocols, dstPorts, labels;
     for (const EdgeSummary& e : m_graphData.edges) {
         if (e.endpointA != ip && e.endpointB != ip)
@@ -243,6 +265,7 @@ void MainWindow::showNodeDetails(int nodeIndex)
         ++connections;
         for (std::size_t id : e.flowIds) {
             ids.push_back(id);
+            highest = std::max(highest, m_predictions[id].attackScore);
             const FlowRecord& f = m_flows[id];
             protocols[QString::fromStdString(protocolName(f.protocol))]++;
             labels[QString::fromStdString(f.originalLabel)]++;
@@ -255,6 +278,7 @@ void MainWindow::showNodeDetails(int nodeIndex)
     DetailsPanel::Rows rows = {
         {"Flows involving", QString::number(node.flowCount)},
         {"Flagged ATTACK", QString("%1 of %2").arg(node.flaggedFlows).arg(node.flowCount)},
+        {"Highest score", QString::number(highest, 'f', 2)},
         {"Connected to", QString("%1 endpoint%2").arg(connections).arg(connections == 1 ? "" : "s")},
         {"As source / dest.", QString("%1 / %2").arg(asSource).arg(asDest)},
         {"Protocols", countSummary(protocols)},
@@ -275,7 +299,7 @@ void MainWindow::showEdgeDetails(int edgeIndex)
     const EdgeSummary& e = m_graphData.edges[edgeIndex];
 
     std::map<QString, int> protocols, ports, labels;
-    int strongest = 0;
+    double highest = 0, total = 0;
     double packets = 0;
     for (std::size_t id : e.flowIds) {
         const FlowRecord& f = m_flows[id];
@@ -283,17 +307,18 @@ void MainWindow::showEdgeDetails(int edgeIndex)
         ports[QString::number(f.destinationPort)]++;
         labels[QString::fromStdString(f.originalLabel)]++;
         packets += f.totalFwdPackets + f.totalBackwardPackets;
-        if (m_predictions[id].predictedAttack)
-            strongest = std::max(strongest, m_predictions[id].attackVotes);
+        highest = std::max(highest, m_predictions[id].attackScore);
+        total += m_predictions[id].attackScore;
     }
-    const int k = m_predictions.empty() ? 0 : m_predictions.front().neighbourCount;
+    const double mean = e.flowIds.empty() ? 0.0 : total / double(e.flowIds.size());
     const QString a = QString::fromStdString(e.endpointA);
     const QString b = QString::fromStdString(e.endpointB);
 
     DetailsPanel::Rows rows = {
         {"Flows", QString::number(e.flowCount)},
         {"Flagged ATTACK", QString("%1 of %2").arg(e.predictedAttackFlows).arg(e.flowCount)},
-        {"Strongest vote", e.predictedAttackFlows ? QString("%1 of %2 neighbours").arg(strongest).arg(k) : "–"},
+        {"Highest score", QString::number(highest, 'f', 2)},
+        {"Average score", QString::number(mean, 'f', 2)},
         {QString("%1 → %2").arg(a, b), QString::number(e.flowsAtoB)},
         {QString("%1 → %2").arg(b, a), QString::number(e.flowsBtoA)},
         {"Destination ports", countSummary(ports)},
@@ -324,7 +349,7 @@ void MainWindow::showAbout()
     QMessageBox::about(this, "About SecuroServ",
         "<b>SecuroServ</b> — network flow explorer (prototype)<br><br>"
         "Reads recorded network-flow CSV data, draws which IP endpoints talk to each other, "
-        "and marks flows that a K-nearest-neighbours model classifies as ATTACK.<br><br>"
+        "and marks flows that a gradient-boosting model (boosted decision trees) classifies as ATTACK.<br><br>"
         "Educational prototype for a semester project. It is not a production intrusion-detection "
         "system, and a red connection is not proof that a host is compromised.<br><br>"
         "C++17 · Qt 6 Widgets · CMake");

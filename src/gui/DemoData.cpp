@@ -83,25 +83,41 @@ std::vector<Prediction> makePredictions(const std::vector<FlowRecord>& flows)
 {
     std::mt19937 rng(5);
     std::uniform_real_distribution<double> chance(0.0, 1.0);
-    const int k = 5;
+    const double threshold = 0.5;
+    // Map a 0..1 random number into [lo, hi]
+    auto within = [](double u, double lo, double hi) { return lo + u * (hi - lo); };
 
     std::vector<Prediction> predictions;
     predictions.reserve(flows.size());
     for (const FlowRecord& f : flows) {
         Prediction p;
         p.flowId = f.id;
-        p.neighbourCount = k;
         const bool reallyAttack = f.originalLabel != "BENIGN";
+        bool flagged;
         if (reallyAttack) {
-            p.predictedAttack = chance(rng) < 0.92;                 // most attacks caught
-            p.attackVotes = p.predictedAttack ? (chance(rng) < 0.7 ? 5 : 4) : 2;
+            flagged = chance(rng) < 0.92;                          // most attacks caught
+            p.attackScore = flagged ? within(chance(rng), 0.72, 0.99) : within(chance(rng), 0.18, 0.46);
         } else {
-            p.predictedAttack = chance(rng) < 0.02;                 // a few false alarms
-            p.attackVotes = p.predictedAttack ? 3 : (chance(rng) < 0.8 ? 0 : 1);
+            flagged = chance(rng) < 0.02;                          // a few false alarms
+            p.attackScore = flagged ? within(chance(rng), 0.51, 0.68) : within(chance(rng), 0.01, 0.24);
         }
+        p.predictedAttack = p.attackScore >= threshold;
         predictions.push_back(p);
     }
     return predictions;
+}
+
+ModelInfo makeModelInfo()
+{
+    ModelInfo m;
+    m.treeCount = 150;
+    m.maxDepth = 3;
+    m.learningRate = 0.1;
+    m.threshold = 0.5;
+    m.featureImportance = {{"Flow Packets/s", 0.34}, {"Flow Duration", 0.27}, {"Total Fwd Packets", 0.18},
+                           {"Flow Bytes/s", 0.13}, {"Total Backward Packets", 0.08}};
+    m.simulated = true;
+    return m;
 }
 
 GraphData buildGraph(const std::vector<FlowRecord>& flows, const std::vector<Prediction>& predictions)

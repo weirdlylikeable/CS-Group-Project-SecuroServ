@@ -1,10 +1,17 @@
 // SecuroServ — entry point.
 // Sets up the dark red/black theme and opens the main window with demo data.
 //
+// Start-up: sign-in window (LoginDialog) first, then the main window.
+//
 // Extra command-line options (handy for docs and CI):
-//   --screenshot <file.png>   save a picture of the window and quit
+//   --skip-login              go straight to the main window (development only)
+//   --screenshot <file.png>   save a picture of the main window and quit (skips sign-in)
 //   --select-flagged          select the busiest flagged connection on start
+//   --login-screenshot <file.png> [--create]
+//                             save a picture of the sign-in (or create-account) window and quit
 
+#include "auth/UserStore.h"
+#include "gui/LoginDialog.h"
 #include "gui/Logo.h"
 #include "gui/MainWindow.h"
 
@@ -45,15 +52,60 @@ int main(int argc, char* argv[])
 {
     QApplication app(argc, argv);
     QApplication::setApplicationName("SecuroServ");
+    QApplication::setOrganizationName("SecuroServ Team");
     applyTheme(app);
     app.setWindowIcon(QIcon(securoServLogo(256)));
+
+    const QStringList args = app.arguments();
+
+    // Accounts file; on first run it gets the demo account (see UserStore.h).
+    auth::UserStore store;
+    if (!store.load()) {
+        qWarning("Could not read %s", qPrintable(store.filePath()));
+    }
+    store.seedDemoAccount();
+
+    const int loginShot = args.indexOf("--login-screenshot");
+    if (loginShot >= 0 && loginShot + 1 < args.size()) {
+        auto* dlg = new LoginDialog(&store);
+        if (args.contains("--create"))
+            dlg->showCreateAccount();
+        dlg->show();
+        const QString path = args.at(loginShot + 1);
+        QTimer::singleShot(600, dlg, [dlg, path] {
+            dlg->grab().save(path);
+            QApplication::quit();
+        });
+        const int rc = app.exec();
+        delete dlg;
+        return rc;
+    }
 
     MainWindow window;
     window.resize(1360, 860);
     window.loadDemoData();
+
+    auto signIn = [&store, &window]() -> bool {
+        LoginDialog dlg(&store);
+        if (dlg.exec() != QDialog::Accepted)
+            return false;
+        window.setSignedInUser(dlg.signedInName(), dlg.signedInEmail());
+        return true;
+    };
+
+    const bool skipLogin = args.contains("--skip-login") || args.contains("--screenshot");
+    if (!skipLogin && !signIn())
+        return 0;   // closed the sign-in window
     window.show();
 
-    const QStringList args = app.arguments();
+    QObject::connect(&window, &MainWindow::signOutRequested, &window, [&] {
+        window.hide();
+        window.setSignedInUser(QString(), QString());
+        if (signIn())
+            window.show();
+        else
+            QApplication::quit();
+    });
     if (args.contains("--select-flagged"))
         window.selectFirstFlaggedEdge();
 

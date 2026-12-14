@@ -7,7 +7,8 @@
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
 <style>
 /* VOICE occasion page for a student security tool: sharp, dark, sober about claims
    IDEA an operations-room wall display: a lit network globe on black, one red incident
@@ -36,14 +37,6 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--hot);outline-offset
 
 <style>
 .hero{position:relative;min-height:min(100svh,940px);display:grid;grid-template-rows:auto 1fr;overflow:hidden;background:radial-gradient(70% 80% at 70% 45%,#1a0504 0%,#0a0a0b 62%);border-bottom:2px solid var(--red)}
-.top{position:relative;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:10px 28px;padding:18px max(5vw,16px)}
-.brand{display:flex;align-items:center;gap:12px;font:800 22px Archivo,sans-serif;letter-spacing:-.01em;text-decoration:none;margin-right:auto}
-.brand img{width:38px;height:38px}
-.top nav{display:flex;flex-wrap:wrap;gap:4px 24px}
-.top nav a{text-decoration:none;color:#d4d4d8;padding:10px 0;font-weight:500}
-.top nav a:hover{color:#fff;text-decoration:underline;text-decoration-color:var(--red);text-underline-offset:6px}
-.gh{background:transparent;color:#fff;box-shadow:inset 0 0 0 1.5px #3a3a40}
-.gh:hover{box-shadow:inset 0 0 0 1.5px var(--red)}
 .stage{position:absolute;inset:0;z-index:1}
 .stage canvas{display:block;width:100%;height:100%;cursor:grab;touch-action:pan-y}
 .copy{position:relative;z-index:2;align-self:end;max-width:min(620px,50%);padding:0 max(5vw,16px) clamp(40px,7vw,88px);pointer-events:none}
@@ -51,6 +44,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--hot);outline-offset
 .copy h1{font-size:clamp(40px,5vw,66px);color:#fff}
 .copy .lede{font-size:18px;color:#cfcfd4;margin:20px 0 28px;max-width:33em}
 .ctas{display:flex;flex-wrap:wrap;gap:12px}
+.hero .top{z-index:3}
 .primary{background:var(--red);color:#fff}
 .primary:hover{background:var(--hot)}
 .tag{position:absolute;z-index:2;left:0;top:0;pointer-events:none;background:rgba(10,10,11,.88);border:1px solid var(--red);border-radius:8px;padding:8px 12px;font-size:14px;line-height:1.35;white-space:nowrap;transition:opacity .2s;opacity:0}
@@ -64,23 +58,21 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--hot);outline-offset
 .copy{max-width:none;padding-top:8px;padding-bottom:24px}
 .facts{position:relative;right:auto;bottom:auto;text-align:left;padding:0 max(5vw,16px) 40px}
 }
-@media (max-width:820px){.top nav{display:none}}
 @media (max-width:640px){.copy h1{font-size:34px}.copy .lede{font-size:16px;margin:14px 0 20px}.ctas{gap:8px}.ctas .btn{padding:0 15px;font-size:15px;min-height:44px}.stage{height:340px}}
 </style>
 <header class="hero" id="top">
   <div class="top">
     <a class="brand" href="#top"><img src="logo.svg" alt="">SecuroServ</a>
-    <nav aria-label="Main"><a href="#app">The app</a><a href="#model">The model</a><a href="#scope">Scope</a><a href="#code">The code</a></nav>
-    <a class="btn gh" href="https://github.com/weirdlylikeable/CS-Group-Project-SecuroServ">GitHub</a>
+    <div class="topnav" id="topnav"></div>
   </div>
   <div class="copy">
     <h1>Network flows, mapped and checked by a C++ classifier</h1>
-    <p class="lede">SecuroServ loads recorded network-flow data, draws every IP endpoint and the connections between them, and marks flows that a K-nearest-neighbours model classifies as ATTACK.</p>
-    <div class="ctas"><a class="btn primary" href="#app">See the desktop app</a><a class="btn gh" href="#code">See the code</a></div>
+    <p class="lede">SecuroServ loads recorded network-flow data, draws every IP endpoint and the connections between them, and marks flows that a gradient-boosting model, many small decision trees added together, classifies as ATTACK.</p>
+    <div class="ctas"><a class="btn primary" href="#app">See the desktop app</a><a class="btn ghost" href="#features">Explore the features</a></div>
   </div>
   <div class="stage" id="stage" role="img" aria-label="Rotating globe of network endpoints. Grey lines are normal connections; red arcs from one outside address are flows flagged as attacks."><canvas id="gl"></canvas></div>
-  <div class="tag" id="tag" aria-hidden="true"><b>192.168.10.50</b>24 of 30 flows flagged</div>
-  <div class="facts"><span><b>C++17</b> · Qt 6 Widgets · CMake</span><span><b>KNN</b> written in C++, no Python runtime</span><span>Trained on <b>CIC-IDS2017</b> flow data</span></div>
+  <div class="tag" id="tag" aria-hidden="true"><b>192.168.10.50</b>28 of 30 flows flagged</div>
+  <div class="facts"><span><b>C++17</b> · Qt 6 Widgets · CMake</span><span><b>Gradient boosting</b> written in C++, no Python runtime</span><span>Trained on <b>CIC-IDS2017</b> flow data</span></div>
 </header>
 
 <style>
@@ -110,8 +102,8 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--hot);outline-offset
       <ul class="areas">
         <li><h3>Summary</h3><p>Endpoints, flow records, protocols and flagged flows, counted from the loaded file.</p></li>
         <li><h3>Network topology</h3><p>Endpoints on a ring, line width by flow count. Zoom, pan, drag nodes, click to select.</p></li>
-        <li><h3>Details</h3><p>For a connection: flows each way, flagged count, strongest vote, ports and dataset labels.</p></li>
-        <li><h3>Flow table</h3><p>Every record with its prediction and KNN vote, filtered to the selection or to disagreements.</p></li>
+        <li><h3>Details</h3><p>For a connection: flows each way, flagged count, highest and average attack score, ports and dataset labels.</p></li>
+        <li><h3>Flow table</h3><p>Every record with its prediction and attack score from 0 to 1, filtered to the selection or to disagreements.</p></li>
       </ul>
     </div>
     <div class="red-means">
@@ -122,41 +114,52 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--hot);outline-offset
 </section>
 
 <style>
-.model-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:48px;align-items:center;margin-top:40px}
-.steps{list-style:none;margin:0;padding:0;display:grid;gap:18px;counter-reset:s}
+.model-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:48px;align-items:center;margin-top:40px}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:16px;counter-reset:s}
 .steps li{display:grid;grid-template-columns:36px minmax(0,1fr);gap:14px;align-items:start}
 .steps li::before{counter-increment:s;content:counter(s);width:36px;height:36px;border-radius:50%;background:var(--panel2);border:1.5px solid var(--red);display:grid;place-items:center;font-weight:600}
 .steps b{display:block;color:#fff}
 .steps span{color:var(--mute);font-size:15px}
-.knn{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
-.knn-bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin-bottom:10px}
-.knn-bar .k{display:flex;gap:6px;align-items:center;font-size:14px;color:var(--mute)}
-.kbtn{min-width:44px;min-height:44px;border-radius:8px;border:1.5px solid #34343a;background:var(--panel2);color:#fff;font:600 15px Inter,sans-serif;cursor:pointer}
-.kbtn[aria-pressed=true]{background:var(--red);border-color:var(--red)}
+.steps code{color:#fff;font-size:14px}
+.gb{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.gb-bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.gb-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;flex:1 1 300px;justify-content:flex-end}
+.gb-ctl label{font-size:14px;color:var(--mute);white-space:nowrap}
+.gb-ctl output{display:inline-block;min-width:2.2em;color:#fff;font-weight:600;font-variant-numeric:tabular-nums}
+#trees{flex:1 1 160px;max-width:240px;height:44px;background:transparent;appearance:none;-webkit-appearance:none;cursor:pointer}
+#trees::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:#2a2a30}
+#trees::-moz-range-track{height:6px;border-radius:3px;background:#2a2a30}
+#trees::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:var(--red);border:3px solid #fff}
+#trees::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--red);border:3px solid #fff}
+#trees:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.play{min-width:84px;min-height:44px;border-radius:8px;border:1.5px solid #34343a;background:var(--panel2);color:#fff;font:600 15px Inter,sans-serif;cursor:pointer}
+.play:hover{border-color:var(--red)}
 .fig{position:relative;min-height:340px}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;touch-action:none}
 #verdict{font-size:17px;margin-top:10px;min-height:2.6em}
 #verdict b.atk{color:var(--hot)}
-.knn .cap{margin-top:4px}
+.gb .cap{margin-top:4px}
 @media (max-width:900px){.model-grid{grid-template-columns:minmax(0,1fr)}}
 </style>
 <section class="band" id="model">
   <div class="wrap">
-    <h2>K-nearest neighbours, written from scratch in C++</h2>
-    <p class="lead">Each flow is compared with labelled training flows on a handful of numeric features. The answer is a vote, reported as a count rather than a probability.</p>
+    <h2>Gradient boosting, written in C++</h2>
+    <p class="lead">Each flow gets an attack score from 0 to 1, built by adding up many small decision trees. Every new tree is trained on the mistakes the trees before it still make.</p>
     <div class="model-grid">
       <ol class="steps">
-        <li><div><b>Pick features</b><span>Flow duration, forward and backward packets, bytes/s and packets/s. IPs, timestamps and labels are left out.</span></div></li>
-        <li><div><b>Scale on training data only</b><span>Mean and spread come from the training split, then the same numbers scale the test set.</span></div></li>
-        <li><div><b>Measure distance</b><span>Euclidean distance from the new flow to every training flow.</span></div></li>
-        <li><div><b>Vote</b><span>The k closest flows vote. “4 of 5 neighbours” is shown as exactly that.</span></div></li>
-        <li><div><b>Evaluate on held-out data</b><span>Precision, recall, F1 and a confusion matrix, compared with a majority-class baseline.</span></div></li>
+        <li><div><b>Pick features</b><span>Flow duration, forward and backward packets, bytes/s and packets/s. IPs, timestamps and labels are left out. Trees split on raw values, so no scaling is needed.</span></div></li>
+        <li><div><b>Start from the base rate</b><span>Every flow begins at the log-odds of attacks in the training data.</span></div></li>
+        <li><div><b>Fit a small tree to the mistakes</b><span>The residual for each flow is its label minus its current score; a depth-3 tree learns to predict it.</span></div></li>
+        <li><div><b>Add it, a little at a time</b><span>The tree's output is scaled by the learning rate (0.1) and added on. Repeat for about 150 trees.</span></div></li>
+        <li><div><b>Turn the total into a score</b><span>A sigmoid maps the sum to 0–1. At or above the threshold, 0.50, the flow is ATTACK.</span></div></li>
+        <li><div><b>Tune, then test once</b><span>Tree count, depth and learning rate are chosen on a validation split; precision, recall, F1 and the confusion matrix come from the held-out test set.</span></div></li>
       </ol>
-      <div class="knn">
-        <div class="knn-bar"><h3>Try a vote</h3><div class="k" role="group" aria-label="Number of neighbours">k =<button class="kbtn" id="k3" data-k="3" aria-pressed="false">3</button><button class="kbtn" id="k5" data-k="5" aria-pressed="true">5</button><button class="kbtn" id="k7" data-k="7" aria-pressed="false">7</button></div></div>
-        <div class="fig"><svg id="knn" role="img" aria-label="Scatter of training flows; click to place a new flow and see its nearest neighbours vote"></svg></div>
-        <p id="verdict"></p>
-        <p class="cap">Click or tap the chart to move the new flow. Points are made up to show the idea.</p>
+      <div class="gb">
+        <div class="gb-bar"><h3>Watch the trees add up</h3>
+          <div class="gb-ctl"><label for="trees">Trees: <output id="treesOut" for="trees">8</output></label><input id="trees" type="range" min="1" max="60" value="8"><button class="play" id="play" type="button">Play</button></div></div>
+        <div class="fig"><svg id="gbfig" role="img" aria-label="Made-up training flows on two features with the model's attack area shaded red; the shaded area sharpens as trees are added. Click to place a new flow and see its attack score."></svg></div>
+        <p id="verdict" aria-live="polite"></p>
+        <p class="cap">Drag the slider or press Play to add trees; click or tap the chart to move the new flow. Points are made up; this demo uses depth-2 trees and a learning rate of 0.3 so the change is easy to see.</p>
       </div>
     </div>
   </div>
@@ -184,7 +187,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--hot);outline-offset
         <li>Find unique IP endpoints and summarise each pair, keeping direction</li>
         <li>Draw endpoints and connections in Qt Graphics View</li>
         <li>Select a node or connection and see its details</li>
-        <li>Classify every flow with KNN implemented in C++</li>
+        <li>Classify every flow with gradient boosting implemented in C++</li>
         <li>Report precision, recall, F1 and a confusion matrix on a held-out set</li>
         <li>Show flagged counts on connections, with the original records one click away</li>
         <li>Tests, documentation and a repeatable demo</li>
@@ -202,331 +205,115 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--hot);outline-offset
 </section>
 
 <style>
-.code-grid{display:grid;grid-template-columns:minmax(0,290px) minmax(0,1fr);gap:24px;margin-top:40px;align-items:start}
-.ctabs{display:grid;gap:6px}
-.ctab{text-align:left;min-height:56px;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;font:inherit;display:grid;gap:2px}
-.ctab b{font-weight:600;font-size:15px}
-.ctab span{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
-.ctab:hover{border-color:#3a3a40}
-.ctab[aria-selected=true]{border-color:var(--red);background:#1a0807;box-shadow:inset 3px 0 0 var(--red)}
-.cpane{background:#0c0c0e;border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.chead{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
-.chead b{font-weight:600;font-size:14px;overflow-wrap:anywhere}
-.chead span{margin-left:10px;font-size:13px;color:var(--mute);white-space:nowrap}
-.copy{min-height:40px;padding:0 16px;border-radius:8px;border:1.5px solid #34343a;background:var(--panel2);color:#fff;font:600 14px Inter,sans-serif;cursor:pointer}
-.copy:hover{border-color:var(--red)}
-.cnote{padding:12px 16px 0;color:var(--mute);font-size:15px}
-.cpane pre{margin:0;padding:14px 16px 18px;max-height:560px;overflow:auto;font:13.5px/1.6 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#e4e4e7;tab-size:4}
-.hljs-keyword,.hljs-meta .hljs-keyword,.hljs-selector-tag{color:#ff6b5e}
-.hljs-type,.hljs-built_in,.hljs-title.class_{color:#f2f2f3;font-weight:600}
-.hljs-title.function_,.hljs-selector-id,.hljs-selector-class,.hljs-attribute{color:#ffb4a6}
-.hljs-string,.hljs-number,.hljs-literal{color:#d4d4d8}
-.hljs-comment{color:#7c7c85;font-style:italic}
-.hljs-meta,.hljs-meta .hljs-string{color:#a3a3aa}
-@media (max-width:900px){.code-grid{grid-template-columns:minmax(0,1fr)}.ctabs{display:flex;overflow-x:auto;padding-bottom:4px}.ctab{flex:none;max-width:240px}}
+.features{background:#0e0e10;border-top:1px solid var(--line)}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:36px}
+.fcard{display:grid;grid-template-rows:auto auto 1fr auto;gap:10px;padding:20px;border-radius:12px;background:var(--panel);border:1px solid var(--line);text-decoration:none;color:var(--ink)}
+.fcard:hover{border-color:var(--red);background:#160707}
+.fcard svg{width:52px;height:40px}
+.fcard h3{font-size:19px}
+.fcard p{color:var(--mute);font-size:15px}
+.fcard span{color:var(--err);font-weight:600;font-size:15px}
 </style>
-<section class="band" id="code">
+<section class="band features" id="features">
   <div class="wrap">
-    <h2>The code behind the desktop app</h2>
-    <p class="lead">Excerpts from the repository, unchanged. The front end is C++17 with Qt 6 Widgets; the CSV reader and KNN classifier plug in through the shared structures.</p>
-    <div class="code-grid">
-      <div class="ctabs" role="tablist" aria-label="Code files" aria-orientation="vertical">
-        <button class="ctab" role="tab" id="tab-flowrecord" aria-controls="pane-flowrecord" aria-selected="true" tabindex="0"><b>FlowRecord.h</b><span>include/common/FlowRecord.h</span></button>
-        <button class="ctab" role="tab" id="tab-graphdata" aria-controls="pane-graphdata" aria-selected="false" tabindex="-1"><b>GraphData.h</b><span>include/common/GraphData.h</span></button>
-        <button class="ctab" role="tab" id="tab-aggregate" aria-controls="pane-aggregate" aria-selected="false" tabindex="-1"><b>Building the graph</b><span>src/gui/DemoData.cpp</span></button>
-        <button class="ctab" role="tab" id="tab-layout" aria-controls="pane-layout" aria-selected="false" tabindex="-1"><b>Ring layout</b><span>src/gui/NetworkGraph.cpp</span></button>
-        <button class="ctab" role="tab" id="tab-edge" aria-controls="pane-edge" aria-selected="false" tabindex="-1"><b>Drawing an edge</b><span>src/gui/EdgeItem.cpp</span></button>
-        <button class="ctab" role="tab" id="tab-opencsv" aria-controls="pane-opencsv" aria-selected="false" tabindex="-1"><b>Connecting the modules</b><span>src/gui/MainWindow.cpp</span></button>
-        <button class="ctab" role="tab" id="tab-theme" aria-controls="pane-theme" aria-selected="false" tabindex="-1"><b>Red and black theme</b><span>resources/styles/theme.qss</span></button>
-      </div>
-      <div>
-      <div class="cpane" role="tabpanel" id="pane-flowrecord" aria-labelledby="tab-flowrecord">
-        <div class="chead"><div><b>include/common/FlowRecord.h</b><span>lines 1–36</span></div><button class="copy" type="button">Copy</button></div>
-        <p class="cnote">The shared row type. The CSV reader fills it, the graph and classifier read it.</p>
-        <pre><code class="language-cpp">#pragma once
-// FlowRecord: one row of the network-flow CSV.
-// Agreed contract from docs/architecture.md. The data team fills these in
-// (CsvReader / DataValidator); the GUI only reads them.
-
-#include &lt;cstddef&gt;
-#include &lt;string&gt;
-
-struct FlowRecord {
-    std::size_t id{};                 // Stable row identifier within loaded file
-    std::string sourceIP;
-    std::string destinationIP;
-    int sourcePort{};
-    int destinationPort{};
-    int protocol{};                   // IANA number: 6 = TCP, 17 = UDP, 1 = ICMP
-    std::string timestamp;
-
-    double duration{};                // CIC-IDS2017 &quot;Flow Duration&quot; (microseconds)
-    double totalFwdPackets{};
-    double totalBackwardPackets{};
-    double flowBytesPerSecond{};
-    double flowPacketsPerSecond{};
-
-    std::string originalLabel;        // Ground truth from the dataset, e.g. &quot;BENIGN&quot;
-};
-
-// Readable protocol name for tables and the details panel.
-inline std::string protocolName(int protocol)
-{
-    switch (protocol) {
-    case 1:  return &quot;ICMP&quot;;
-    case 6:  return &quot;TCP&quot;;
-    case 17: return &quot;UDP&quot;;
-    default: return std::to_string(protocol);
-    }
-}</code></pre>
-      </div>
-      <div class="cpane" role="tabpanel" id="pane-graphdata" aria-labelledby="tab-graphdata" hidden>
-        <div class="chead"><div><b>include/common/GraphData.h</b><span>lines 1–29</span></div><button class="copy" type="button">Copy</button></div>
-        <p class="cnote">Nodes are IP endpoints; edges summarise every flow between two of them, both directions.</p>
-        <pre><code class="language-cpp">#pragma once
-// GraphData: endpoints (nodes) and endpoint-pair summaries (edges).
-// Built by the flow processor; drawn by NetworkGraph.
-
-#include &lt;cstddef&gt;
-#include &lt;string&gt;
-#include &lt;vector&gt;
-
-struct NodeData {
-    std::string ipAddress;
-    std::size_t flowCount{};          // Flows where this IP is source or destination
-    std::size_t flaggedFlows{};       // Of those, how many the model flagged (GUI addition)
-};
-
-struct EdgeSummary {
-    std::string endpointA;            // Normalised pair: endpointA &lt; endpointB
-    std::string endpointB;
-    std::size_t flowCount{};
-    std::size_t flowsAtoB{};          // Direction is kept, even though the edge is drawn undirected
-    std::size_t flowsBtoA{};
-    double totalBytes{};              // Only if correctly computed from available fields
-    std::size_t predictedAttackFlows{};
-    std::vector&lt;std::size_t&gt; flowIds; // Underlying FlowRecord ids
-};
-
-struct GraphData {
-    std::vector&lt;NodeData&gt; nodes;
-    std::vector&lt;EdgeSummary&gt; edges;
-};</code></pre>
-      </div>
-      <div class="cpane" role="tabpanel" id="pane-aggregate" aria-labelledby="tab-aggregate" hidden>
-        <div class="chead"><div><b>src/gui/DemoData.cpp</b><span>lines 107–155</span></div><button class="copy" type="button">Copy</button></div>
-        <p class="cnote">Unique IPs become nodes and each IP pair becomes one edge, keeping flow ids and direction.</p>
-        <pre><code class="language-cpp">GraphData buildGraph(const std::vector&lt;FlowRecord&gt;&amp; flows, const std::vector&lt;Prediction&gt;&amp; predictions)
-{
-    GraphData graph;
-    std::unordered_map&lt;std::string, std::size_t&gt; nodeIndex;
-    std::map&lt;std::pair&lt;std::string, std::string&gt;, std::size_t&gt; edgeIndex;
-
-    auto nodeFor = [&amp;](const std::string&amp; ip) -&gt; NodeData&amp; {
-        auto it = nodeIndex.find(ip);
-        if (it == nodeIndex.end()) {
-            nodeIndex[ip] = graph.nodes.size();
-            graph.nodes.push_back(NodeData{ip, 0, 0});
-            return graph.nodes.back();
-        }
-        return graph.nodes[it-&gt;second];
-    };
-
-    for (const FlowRecord&amp; f : flows) {
-        const bool flagged = f.id &lt; predictions.size() &amp;&amp; predictions[f.id].predictedAttack;
-
-        NodeData&amp; src = nodeFor(f.sourceIP);
-        src.flowCount++;
-        if (flagged) src.flaggedFlows++;
-        NodeData&amp; dst = nodeFor(f.destinationIP);
-        dst.flowCount++;
-        if (flagged) dst.flaggedFlows++;
-
-        const bool forward = f.sourceIP &lt; f.destinationIP;
-        const auto key = forward ? std::make_pair(f.sourceIP, f.destinationIP)
-                                 : std::make_pair(f.destinationIP, f.sourceIP);
-        auto it = edgeIndex.find(key);
-        if (it == edgeIndex.end()) {
-            it = edgeIndex.emplace(key, graph.edges.size()).first;
-            EdgeSummary e;
-            e.endpointA = key.first;
-            e.endpointB = key.second;
-            graph.edges.push_back(e);
-        }
-        EdgeSummary&amp; e = graph.edges[it-&gt;second];
-        e.flowCount++;
-        (forward ? e.flowsAtoB : e.flowsBtoA)++;
-        if (flagged) e.predictedAttackFlows++;
-        e.flowIds.push_back(f.id);
-    }
-
-    // Sorted IPs give a stable circular layout.
-    std::sort(graph.nodes.begin(), graph.nodes.end(),
-              [](const NodeData&amp; a, const NodeData&amp; b) { return a.ipAddress &lt; b.ipAddress; });
-    return graph;
-}</code></pre>
-      </div>
-      <div class="cpane" role="tabpanel" id="pane-layout" aria-labelledby="tab-layout" hidden>
-        <div class="chead"><div><b>src/gui/NetworkGraph.cpp</b><span>lines 89–104</span></div><button class="copy" type="button">Copy</button></div>
-        <p class="cnote">Places endpoints on an ellipse that fills the panel, leaving room for the IP labels.</p>
-        <pre><code class="language-cpp">void NetworkGraph::layoutNodes()
-{
-    const int n = int(m_nodes.size());
-    const QSize vp = viewport()-&gt;size();
-    // Leave room for the IP labels: wide at the sides, short at top and bottom.
-    const qreal rx = std::max&lt;qreal&gt;(120, vp.width() / 2.0 - 130);
-    const qreal ry = std::max&lt;qreal&gt;(100, vp.height() / 2.0 - 42);
-
-    m_layoutPos.assign(n, QPointF());
-    for (int i = 0; i &lt; n; ++i) {
-        const qreal angle = 2 * M_PI * i / n - M_PI / 2;
-        m_layoutPos[i] = QPointF(std::cos(angle) * rx, std::sin(angle) * ry);
-        m_nodes[i]-&gt;setPos(m_layoutPos[i]);   // edges follow via NodeItem::itemChange
-    }
-    m_scene-&gt;setSceneRect(-rx - 400, -ry - 400, 2 * rx + 800, 2 * ry + 800);   // room to pan
-}</code></pre>
-      </div>
-      <div class="cpane" role="tabpanel" id="pane-edge" aria-labelledby="tab-edge" hidden>
-        <div class="chead"><div><b>src/gui/EdgeItem.cpp</b><span>lines 81–103</span></div><button class="copy" type="button">Copy</button></div>
-        <p class="cnote">Grey for normal traffic, red with an &quot;x/n flagged&quot; tag when the model flagged any flow.</p>
-        <pre><code class="language-cpp">void EdgeItem::paint(QPainter* painter, const QStyleOptionGraphicsItem*, QWidget*)
-{
-    painter-&gt;setRenderHint(QPainter::Antialiasing);
-    painter-&gt;setOpacity(m_dimmed ? 0.15 : 1.0);
-
-    const bool flagged = m_flagged &gt; 0;
-    const bool active = isSelected() || m_hover;
-    QColor colour = flagged ? QColor(&quot;#e10600&quot;) : QColor(&quot;#5a5a62&quot;);
-    if (active)
-        colour = flagged ? QColor(&quot;#ff3b2f&quot;) : QColor(&quot;#d7d7db&quot;);
-
-    painter-&gt;setPen(QPen(colour, m_width + (isSelected() ? 2 : 0), Qt::SolidLine, Qt::RoundCap));
-    painter-&gt;drawLine(m_line);
-
-    if (flagged) {
-        painter-&gt;setPen(QPen(colour, 1));
-        painter-&gt;setBrush(QColor(&quot;#0b0b0c&quot;));
-        painter-&gt;drawRoundedRect(m_tagRect, 4, 4);
-        painter-&gt;setFont(tagFont());
-        painter-&gt;setPen(QColor(&quot;#ff6b5e&quot;));
-        painter-&gt;drawText(m_tagRect, Qt::AlignCenter, m_tag);
-    }
-}</code></pre>
-      </div>
-      <div class="cpane" role="tabpanel" id="pane-opencsv" aria-labelledby="tab-opencsv" hidden>
-        <div class="chead"><div><b>src/gui/MainWindow.cpp</b><span>lines 148–167</span></div><button class="copy" type="button">Copy</button></div>
-        <p class="cnote">Where the CSV reader, graph builder and KNN classifier plug into the window.</p>
-        <pre><code class="language-cpp">void MainWindow::openCsv()
-{
-    const QString path = QFileDialog::getOpenFileName(this, &quot;Open network-flow CSV&quot;, QString(),
-                                                      &quot;CSV files (*.csv);;All files (*)&quot;);
-    if (path.isEmpty())
-        return;
-
-    // INTEGRATION POINT — when the data and ML modules are ready:
-    //   auto flows = loadFlows(path.toStdString());          // CsvReader
-    //   auto graph = buildNetworkGraph(flows);                // FlowProcessor
-    //   auto predictions = predictFlows(flows);               // KnnClassifier
-    //   m_demo = false;
-    //   setData(std::move(flows), std::move(predictions), std::move(graph),
-    //           QFileInfo(path).fileName());
-    QMessageBox::information(this, &quot;CSV reader not connected yet&quot;,
-        QString(&quot;Selected: %1\n\nThe CSV reader (src/data/CsvReader.cpp) is not connected to the &quot;
-                &quot;interface yet, so the demo data stays on screen.\n\nSee MainWindow::openCsv() for &quot;
-                &quot;where to call loadFlows(), buildNetworkGraph() and predictFlows().&quot;)
-            .arg(QFileInfo(path).fileName()));
-}</code></pre>
-      </div>
-      <div class="cpane" role="tabpanel" id="pane-theme" aria-labelledby="tab-theme" hidden>
-        <div class="chead"><div><b>resources/styles/theme.qss</b><span>excerpt</span></div><button class="copy" type="button">Copy</button></div>
-        <p class="cnote">Qt Style Sheet for the whole app. Red is kept for brand and for flagged flows.</p>
-        <pre><code class="language-css">/* SecuroServ theme — Qt Style Sheet (QSS, CSS-like syntax read by Qt).
-   Black background, near-white text, one red (#e10600) for brand and alerts.
-   Red is reserved for &quot;flagged by the model&quot; so it keeps its meaning. */
-
-
-/* Header strip */
-QFrame#Dashboard { background: #0b0b0c; border-top: 1px solid #1e1e22; border-bottom: 2px solid #e10600; }
-QLabel#AppTitle { font-size: 19pt; font-weight: 700; color: #ffffff; }
-QLabel#AppSub { color: #9a9aa0; font-size: 9pt; }
-QFrame#StatCard { background: #141416; border: 1px solid #26262a; border-radius: 10px; min-width: 112px; }
-QFrame#StatCard[alert=&quot;true&quot;] { background: #2a0705; border: 1px solid #e10600; }
-QLabel#StatValue { font-size: 19pt; font-weight: 700; color: #ffffff; }
-QFrame#StatCard[alert=&quot;true&quot;] QLabel#StatValue { color: #ff3b2f; }
-QLabel#StatCaption { color: #9a9aa0; font-size: 9pt; }</code></pre>
-      </div>
-      </div>
+    <h2>Explore the features</h2>
+    <p class="lead">Five views of the same capture week, each on its own page. They run on generated sample data until the CSV reader and classifier are connected.</p>
+    <div class="fgrid">
+      <a class="fcard" href="traffic.html"><svg viewBox="0 0 52 40" aria-hidden="true"><line x1="2" y1="20" x2="50" y2="20" stroke="#a3a3aa"/><g fill="#d4d4d8"><rect x="4" y="12" width="5" height="8"/><rect x="11" y="8" width="5" height="12"/><rect x="25" y="4" width="5" height="16"/><rect x="39" y="10" width="5" height="10"/></g><rect x="18" y="2" width="5" height="18" fill="#e10600"/><rect x="32" y="6" width="5" height="14" fill="#e10600"/><g fill="#6b6b74"><rect x="4" y="20" width="5" height="6"/><rect x="11" y="20" width="5" height="9"/><rect x="25" y="20" width="5" height="12"/><rect x="39" y="20" width="5" height="7"/></g><rect x="18" y="20" width="5" height="16" fill="#e10600"/><rect x="32" y="20" width="5" height="10" fill="#e10600"/></svg><h3>Device traffic</h3><p>Packets a device sent and received over time, with the flagged share in red, its busiest peers and services.</p><span>Open traffic →</span></a>
+      <a class="fcard" href="connections.html"><svg viewBox="0 0 52 40" aria-hidden="true"><g stroke="#5a5a62" stroke-width="2"><line x1="10" y1="10" x2="26" y2="30"/><line x1="10" y1="10" x2="30" y2="8"/><line x1="26" y1="30" x2="30" y2="8"/></g><line x1="30" y1="8" x2="46" y2="28" stroke="#e10600" stroke-width="3"/><line x1="26" y1="30" x2="46" y2="28" stroke="#e10600" stroke-width="3"/><circle cx="10" cy="10" r="4" fill="#ececec"/><circle cx="26" cy="30" r="4" fill="#ececec"/><circle cx="30" cy="8" r="4" fill="#ececec"/><circle cx="46" cy="28" r="5" fill="#e10600"/></svg><h3>Device connections</h3><p>A map of which devices talked to each other; red links carry flows the model flagged.</p><span>Open connections →</span></a>
+      <a class="fcard" href="intrusions.html"><svg viewBox="0 0 52 40" aria-hidden="true"><g fill="#18181b"><rect x="2" y="4" width="48" height="8" rx="2"/><rect x="2" y="16" width="48" height="8" rx="2"/><rect x="2" y="28" width="48" height="8" rx="2"/></g><rect x="8" y="5" width="12" height="6" rx="1" fill="#ffb4a6"/><rect x="14" y="17" width="20" height="6" rx="1" fill="#e10600"/><rect x="28" y="29" width="8" height="6" rx="1" fill="#a3a3aa"/><rect x="38" y="29" width="10" height="6" rx="1" fill="#ff6b5e"/></svg><h3>Intrusion types</h3><p>Which intrusions took place, from TCP flooding and botnets to infiltration, and when.</p><span>Open intrusion types →</span></a>
+      <a class="fcard" href="brute-force.html"><svg viewBox="0 0 52 40" aria-hidden="true"><rect x="12" y="16" width="28" height="20" rx="3" fill="#18181b" stroke="#a3a3aa" stroke-width="2"/><path d="M18 16v-5a8 8 0 0 1 16 0v5" fill="none" stroke="#a3a3aa" stroke-width="2.5"/><circle cx="26" cy="25" r="3" fill="#e10600"/><line x1="26" y1="27" x2="26" y2="31" stroke="#e10600" stroke-width="2.5"/></svg><h3>Brute force and web attacks</h3><p>FTP and SSH password guessing next to web login, XSS and SQL injection attacks.</p><span>Open brute force & web →</span></a>
+      <a class="fcard" href="confidence.html"><svg viewBox="0 0 52 40" aria-hidden="true"><g fill="#6b6b74"><rect x="3" y="14" width="6" height="22"/><rect x="11" y="24" width="6" height="12"/><rect x="19" y="30" width="6" height="6"/></g><g fill="#e10600"><rect x="29" y="28" width="6" height="8"/><rect x="37" y="18" width="6" height="18"/><rect x="45" y="6" width="5" height="30"/></g><line x1="27" y1="2" x2="27" y2="38" stroke="#fff" stroke-width="1.5" stroke-dasharray="3 3"/></svg><h3>Model confidence</h3><p>How sure the model is: score distributions, a live threshold slider and the confusion matrix.</p><span>Open confidence →</span></a>
     </div>
   </div>
 </section>
 
-<style>
-footer{border-top:2px solid var(--red);padding:36px max(5vw,16px)}
-footer .wrap{display:flex;flex-wrap:wrap;gap:20px 40px;align-items:center;justify-content:space-between}
-footer p{color:var(--mute);font-size:14px;max-width:46em}
-</style>
-<footer>
-  <div class="wrap">
-    <a class="brand" href="#top"><img src="logo.svg" alt="">SecuroServ</a>
-    <p>Semester project prototype for learning; not a production intrusion-detection system. Flow data: CIC-IDS2017, Canadian Institute for Cybersecurity, University of New Brunswick.</p>
-    <a class="btn gh" href="https://github.com/weirdlylikeable/CS-Group-Project-SecuroServ">View the code</a>
-  </div>
-</footer>
+<footer class="foot" id="sitefoot"></footer>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="site.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 {
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
 let seed=11;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
 
-/* ---------- Code tabs ---------- */
-const ctabs=[...document.querySelectorAll('.ctab')];
-const pick=(t,focus)=>{ctabs.forEach(x=>{const on=x===t;x.setAttribute('aria-selected',String(on));x.tabIndex=on?0:-1;document.getElementById(x.getAttribute('aria-controls')).hidden=!on});if(focus)t.focus()};
-ctabs.forEach((t,i)=>{
-  t.addEventListener('click',()=>pick(t,false));
-  t.addEventListener('keydown',e=>{const d={ArrowDown:1,ArrowRight:1,ArrowUp:-1,ArrowLeft:-1}[e.key];if(d){e.preventDefault();pick(ctabs[(i+d+ctabs.length)%ctabs.length],true)}});
-});
-try{if(window.hljs)document.querySelectorAll('.cpane code').forEach(c=>hljs.highlightElement(c))}catch(err){}
-document.querySelectorAll('.copy').forEach(b=>b.addEventListener('click',async()=>{
-  const code=b.closest('.cpane').querySelector('code').textContent;
-  try{await navigator.clipboard.writeText(code);b.textContent='Copied'}
-  catch(err){const r=document.createRange();r.selectNodeContents(b.closest('.cpane').querySelector('code'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);b.textContent='Selected, press Ctrl+C'}
-  setTimeout(()=>{b.textContent='Copy'},2000);
-}));
-
-/* ---------- KNN vote demo ---------- */
-const svg=document.getElementById('knn'),verdict=document.getElementById('verdict');
+/* ---------- Gradient boosting demo (same maths as docs/architecture.md, section 7) ---------- */
+const svg=document.getElementById('gbfig'),verdict=document.getElementById('verdict');
 const pts=[];
 for(let i=0;i<46;i++){const a=rnd()*6.28,r=Math.sqrt(rnd())*.24;pts.push({x:.3+Math.cos(a)*r,y:.62+Math.sin(a)*r*.9,atk:false})}
 for(let i=0;i<30;i++){const a=rnd()*6.28,r=Math.sqrt(rnd())*.2;pts.push({x:.74+Math.cos(a)*r,y:.28+Math.sin(a)*r,atk:true})}
 for(let i=0;i<8;i++){pts.push({x:.45+rnd()*.25,y:.35+rnd()*.25,atk:rnd()<.5})}
-let q={x:.56,y:.43},k=5;
-const drawKnn=()=>{
-  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
-  const m={l:W<520?14:44,r:12,t:12,b:W<520?24:40},iw=W-m.l-m.r,ih=H-m.t-m.b;
-  const X=x=>m.l+x*iw,Y=y=>m.t+(1-y)*ih;
-  const near=pts.map(p=>({p,d:Math.hypot(p.x-q.x,p.y-q.y)})).sort((a,b)=>a.d-b.d).slice(0,k);
-  const votes=near.filter(n=>n.p.atk).length,atk=votes*2>k,R=near[k-1].d;
-  let s=`<rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="#0c0c0e" stroke="#26262b"/>`;
-  s+=`<ellipse cx="${X(q.x)}" cy="${Y(q.y)}" rx="${R*iw}" ry="${R*ih}" fill="${atk?'rgba(225,6,0,.08)':'rgba(255,255,255,.04)'}" stroke="${atk?'#e10600':'#5a5a62'}" stroke-dasharray="4 4"/>`;
-  s+=near.map(n=>`<line x1="${X(q.x)}" y1="${Y(q.y)}" x2="${X(n.p.x)}" y2="${Y(n.p.y)}" stroke="${n.p.atk?'#ff3b2f':'#d4d4d8'}" stroke-width="1.5"/>`).join('');
-  s+=pts.map(p=>`<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="${p.atk?5:4.5}" fill="${p.atk?'#e10600':'#0c0c0e'}" stroke="${p.atk?'#e10600':'#a3a3aa'}" stroke-width="1.5"/>`).join('');
-  s+=`<circle cx="${X(q.x)}" cy="${Y(q.y)}" r="9" fill="#fff" stroke="${atk?'#e10600':'#5a5a62'}" stroke-width="4"/>`;
-  if(W>=520){s+=`<text x="${m.l+iw/2}" y="${H-10}" fill="#a3a3aa" font-size="13" text-anchor="middle">Flow packets/s (scaled)</text><text transform="translate(16 ${m.t+ih/2}) rotate(-90)" fill="#a3a3aa" font-size="13" text-anchor="middle">Flow duration (scaled)</text>`}
-  s+=`<g font-size="13" fill="#d4d4d8"><circle cx="${m.l+16}" cy="${m.t+18}" r="4.5" fill="#0c0c0e" stroke="#a3a3aa" stroke-width="1.5"/><text x="${m.l+26}" y="${m.t+22}">Benign</text><circle cx="${m.l+90}" cy="${m.t+18}" r="5" fill="#e10600"/><text x="${m.l+100}" y="${m.t+22}">Attack</text></g>`;
-  svg.innerHTML=s;
-  verdict.innerHTML=`<b class="${atk?'atk':''}">${votes} of ${k}</b> neighbours vote ATTACK, so this flow is classified <b class="${atk?'atk':''}">${atk?'ATTACK':'BENIGN'}</b>.`;
+const FX=pts.map(p=>[p.x,p.y]),FY=pts.map(p=>p.atk?1:0);
+const LR=.3,DEPTH=2,MINLEAF=3,MAXT=60,THRESH=.5;
+const sig=z=>1/(1+Math.exp(-z));
+const rate=FY.reduce((a,b)=>a+b,0)/FY.length,base=Math.log(rate/(1-rate));
+// One regression tree on residuals g; leaf value = Newton step sum(g)/sum(h)
+const grow=(idx,g,h,d)=>{
+  const leaf=()=>{let sg=0,sh=0;for(const i of idx){sg+=g[i];sh+=h[i]}return {v:sg/Math.max(sh,1e-6)}};
+  if(d===0||idx.length<2*MINLEAF)return leaf();
+  const n=idx.length,tot=idx.reduce((a,i)=>a+g[i],0);let best=null;
+  for(let f=0;f<2;f++){
+    const o=[...idx].sort((a,b)=>FX[a][f]-FX[b][f]);let sl=0;
+    for(let j=0;j<n-1;j++){
+      sl+=g[o[j]];const nl=j+1,nr=n-nl;
+      if(nl<MINLEAF||nr<MINLEAF||FX[o[j]][f]===FX[o[j+1]][f])continue;
+      const gain=sl*sl/nl+(tot-sl)*(tot-sl)/nr-tot*tot/n;
+      if(!best||gain>best.gain)best={gain,f,t:(FX[o[j]][f]+FX[o[j+1]][f])/2,L:o.slice(0,nl),R:o.slice(nl)};
+    }
+  }
+  if(!best||best.gain<=1e-9)return leaf();
+  return {f:best.f,t:best.t,l:grow(best.L,g,h,d-1),r:grow(best.R,g,h,d-1)};
 };
-const roKnn=new ResizeObserver(drawKnn);roKnn.observe(svg);
+const out=(n,x)=>n.v!==undefined?n.v:out(x[n.f]<=n.t?n.l:n.r,x);
+const trees=[],F=FX.map(()=>base);
+for(let t=0;t<MAXT;t++){
+  const pr=F.map(sig),g=FY.map((y,i)=>y-pr[i]),h=pr.map(v=>v*(1-v));
+  const tr=grow(FX.map((_,i)=>i),g,h,DEPTH);trees.push(tr);
+  FX.forEach((x,i)=>{F[i]+=LR*out(tr,x)});
+}
+const score=(x,T)=>{let f=base;for(let t=0;t<T;t++)f+=LR*out(trees[t],x);return sig(f)};
+let q={x:.56,y:.43},T=8;
+const slider=document.getElementById('trees'),treesOut=document.getElementById('treesOut'),play=document.getElementById('play');
+const margins=W=>({l:W<520?14:44,r:12,t:12,b:W<520?24:40});
+const drawGb=()=>{
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+  const m=margins(W),iw=W-m.l-m.r,ih=H-m.t-m.b,X=x=>m.l+x*iw,Y=y=>m.t+(1-y)*ih;
+  const nx=W<520?28:44,ny=Math.max(12,Math.round(nx*ih/iw)),cw=iw/nx,ch=ih/ny;
+  const grid=[];for(let j=0;j<ny;j++){grid.push([]);for(let i=0;i<nx;i++)grid[j].push(score([(i+.5)/nx,1-(j+.5)/ny],T))}
+  let s=`<rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="#0c0c0e" stroke="#26262b"/>`;
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const v=grid[j][i];if(v>=THRESH)s+=`<rect x="${(m.l+i*cw).toFixed(1)}" y="${(m.t+j*ch).toFixed(1)}" width="${(cw+.6).toFixed(1)}" height="${(ch+.6).toFixed(1)}" fill="rgba(225,6,0,${(.1+.38*(v-THRESH)/(1-THRESH)).toFixed(3)})"/>`}
+  let edge='';
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const a=grid[j][i]>=THRESH;
+    if(i<nx-1&&a!==(grid[j][i+1]>=THRESH)){const x=m.l+(i+1)*cw;edge+=`M${x.toFixed(1)} ${(m.t+j*ch).toFixed(1)}v${ch.toFixed(1)}`}
+    if(j<ny-1&&a!==(grid[j+1][i]>=THRESH)){const y=m.t+(j+1)*ch;edge+=`M${(m.l+i*cw).toFixed(1)} ${y.toFixed(1)}h${cw.toFixed(1)}`}}
+  if(edge)s+=`<path d="${edge}" stroke="#ff3b2f" stroke-width="1.5" fill="none"/>`;
+  s+=pts.map(p=>`<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="${p.atk?5:4.5}" fill="${p.atk?'#e10600':'#0c0c0e'}" stroke="${p.atk?'#ffd6d1':'#a3a3aa'}" stroke-width="1.5"/>`).join('');
+  const qs=score([q.x,q.y],T),atk=qs>=THRESH;
+  s+=`<circle cx="${X(q.x)}" cy="${Y(q.y)}" r="9" fill="#fff" stroke="${atk?'#e10600':'#5a5a62'}" stroke-width="4"/>`;
+  if(W>=520){s+=`<text x="${m.l+iw/2}" y="${H-10}" fill="#a3a3aa" font-size="13" text-anchor="middle">Flow packets/s</text><text transform="translate(16 ${m.t+ih/2}) rotate(-90)" fill="#a3a3aa" font-size="13" text-anchor="middle">Flow duration</text>`}
+  s+=`<g font-size="13" fill="#d4d4d8" style="paint-order:stroke;stroke:#0c0c0e;stroke-width:4px"><circle cx="${m.l+16}" cy="${m.t+18}" r="4.5" fill="#0c0c0e" stroke="#a3a3aa" stroke-width="1.5"/><text x="${m.l+26}" y="${m.t+22}">Benign</text><circle cx="${m.l+90}" cy="${m.t+18}" r="5" fill="#e10600"/><text x="${m.l+100}" y="${m.t+22}">Attack</text><rect x="${m.l+158}" y="${m.t+11}" width="14" height="14" fill="rgba(225,6,0,.35)" stroke="#ff3b2f"/><text x="${m.l+178}" y="${m.t+22}">Scored ATTACK</text></g>`;
+  svg.innerHTML=s;
+  const right=pts.filter(p=>(score([p.x,p.y],T)>=THRESH)===p.atk).length;
+  verdict.innerHTML=`After <b>${T}</b> tree${T===1?'':'s'}, this flow scores <b class="${atk?'atk':''}">${qs.toFixed(2)}</b>, so it is <b class="${atk?'atk':''}">${atk?'ATTACK':'BENIGN'}</b> (threshold 0.50). ${right} of ${pts.length} training points are on the right side.${T>=35?' The thin slivers are overfitting: the trees are memorising single points, which is why the tree count is chosen on validation data.':''}`;
+};
+const roGb=new ResizeObserver(drawGb);roGb.observe(svg);
+const setT=v=>{T=Math.max(1,Math.min(MAXT,v));slider.value=T;treesOut.textContent=T;drawGb()};
+slider.addEventListener('input',()=>{stopPlay();setT(+slider.value)});
 svg.addEventListener('pointerdown',e=>{
-  const b=svg.getBoundingClientRect(),W=b.width,H=b.height,m={l:W<520?14:44,r:12,t:12,b:W<520?24:40};
-  q={x:Math.min(1,Math.max(0,(e.clientX-b.left-m.l)/(W-m.l-m.r))),y:Math.min(1,Math.max(0,1-(e.clientY-b.top-m.t)/(H-m.t-m.b)))};
-  drawKnn();
+  const b=svg.getBoundingClientRect(),m=margins(b.width);
+  q={x:Math.min(1,Math.max(0,(e.clientX-b.left-m.l)/(b.width-m.l-m.r))),y:Math.min(1,Math.max(0,1-(e.clientY-b.top-m.t)/(b.height-m.t-m.b)))};
+  drawGb();
 });
-const kb=[...document.querySelectorAll('.kbtn')];
-kb.forEach(b=>b.addEventListener('click',()=>{k=+b.dataset.k;kb.forEach(x=>x.setAttribute('aria-pressed',String(x===b)));drawKnn()}));
-drawKnn();
+let playTimer=null;
+const stopPlay=()=>{if(playTimer){clearInterval(playTimer);playTimer=null}play.textContent='Play'};
+play.addEventListener('click',()=>{
+  if(playTimer){stopPlay();return}
+  if(reduce.matches){setT(MAXT);return}
+  if(T>=MAXT)setT(1);
+  play.textContent='Pause';
+  playTimer=setInterval(()=>{if(T>=MAXT){stopPlay();return}setT(T+1)},140);
+});
+setT(8);
 
 /* ---------- 3D globe (Three.js) ---------- */
 const hero=document.querySelector('.hero'),stage=document.getElementById('stage'),canvas=document.getElementById('gl'),tag=document.getElementById('tag');

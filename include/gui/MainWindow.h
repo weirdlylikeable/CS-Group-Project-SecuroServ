@@ -11,6 +11,7 @@
 
 #include "common/FlowRecord.h"
 #include "common/GraphData.h"
+#include "common/ModelInfo.h"
 #include "common/Prediction.h"
 
 #include <QMainWindow>
@@ -28,6 +29,10 @@ public:
 
     void loadDemoData();
     void selectFirstFlaggedEdge();   // used for screenshots and demos
+    void setSignedInUser(const QString& name, const QString& email);
+
+signals:
+    void signOutRequested();
 
 private slots:
     void openCsv();
@@ -38,15 +43,17 @@ private slots:
 
 private:
     void setData(std::vector<FlowRecord> flows, std::vector<Prediction> predictions,
-                 GraphData graph, const QString& sourceDescription);
+                 GraphData graph, ModelInfo model, const QString& sourceDescription);
 
     Dashboard* m_dashboard;
     NetworkGraph* m_graph;
     DetailsPanel* m_details;
     FlowTable* m_table;
+    class QLabel* m_userLabel;
 
     std::vector<FlowRecord> m_flows;
     std::vector<Prediction> m_predictions;
     GraphData m_graphData;
+    ModelInfo m_model;
     bool m_demo = true;
 };

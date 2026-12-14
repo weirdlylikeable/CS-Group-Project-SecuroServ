@@ -37,6 +37,7 @@ QLabel#Muted, QLabel#Legend { color: #8a8a92; font-size: 9pt; }
 QLabel#ScopeLabel { color: #ff6b5e; font-weight: 600; }
 
 /* Details */
+QScrollArea#DetailsScroll, QWidget#DetailsInner { background: transparent; border: none; }
 QLabel#DetailsHeading { font-size: 15pt; font-weight: 700; color: #ffffff; }
 QLabel#DetailsHeading[alert="true"] { color: #ff3b2f; }
 QLabel#DetailsSub { color: #9a9aa0; font-size: 9pt; }
@@ -89,3 +90,36 @@ QScrollBar::add-page, QScrollBar::sub-page { background: none; }
 QStatusBar { background: #0b0b0c; color: #8a8a92; border-top: 1px solid #1e1e22; }
 QToolTip { background: #141416; color: #ececec; border: 1px solid #e10600; padding: 6px; }
 QMessageBox { background: #111113; }
+
+/* ---- Sign-in window ---------------------------------------------------- */
+QDialog#LoginDialog, QWidget#LoginForm { background: #111113; }
+QLabel#LoginTitle { font-size: 22pt; font-weight: 700; color: #ffffff; }
+QLabel#LoginSub { color: #a3a3aa; }
+QLabel#LoginNote { color: #8a8a92; font-size: 8.5pt; border-top: 1px solid #232327; padding-top: 10px; }
+QLabel#FieldLabel { color: #d7d7db; font-weight: 600; padding-top: 2px; }
+QLabel#FieldHint { color: #a3a3aa; font-size: 9pt; }
+QLabel#FieldHint[error="true"] { color: #ff6b5e; }
+QLabel#Rule { color: #8a8a92; font-size: 9pt; }
+QLabel#Rule[met="true"] { color: #ececec; }
+QLabel#FormBanner { color: #ececec; background: #18181b; border-left: 3px solid #8a8a92; padding: 9px 12px; }
+QLabel#FormBanner[error="true"] { background: #1f0807; border-left: 3px solid #e10600; color: #ffd6d1; }
+
+QLineEdit {
+    background: #0b0b0c; color: #ececec; border: 1px solid #2e2e33; border-radius: 8px;
+    padding: 9px 12px; min-height: 22px; font-size: 10.5pt;
+    selection-background-color: #e10600; selection-color: #ffffff;
+}
+QLineEdit:hover { border-color: #45454c; }
+QLineEdit:focus { border: 1px solid #a3a3aa; }
+QLineEdit[invalid="true"] { border: 1px solid #ff3b2f; background: #140606; }
+
+QCheckBox { color: #cfcfd4; spacing: 8px; }
+QCheckBox::indicator { width: 16px; height: 16px; border: 1px solid #45454c; border-radius: 4px; background: #0b0b0c; }
+QCheckBox::indicator:hover { border-color: #e10600; }
+QCheckBox::indicator:checked { background: #e10600; border-color: #e10600; }
+
+QPushButton#Primary { background: #e10600; border: 1px solid #e10600; color: #ffffff; font-weight: 600; font-size: 10.5pt; }
+QPushButton#Primary:hover { background: #ff1a0d; }
+QPushButton#Primary:disabled { background: #2a0d0b; border-color: #2a0d0b; color: #7a6a69; }
+QPushButton#LinkButton { background: transparent; border: none; color: #ff6b5e; padding: 0 2px; font-weight: 600; min-height: 0; }
+QPushButton#LinkButton:hover { color: #ffffff; text-decoration: underline; }

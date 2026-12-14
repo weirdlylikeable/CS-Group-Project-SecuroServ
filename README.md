@@ -4,7 +4,7 @@
 
 **Status:** Proposed semester-project direction; confirm with the team before treating every technical choice as frozen.
 
-**Deadline:** 18th December.
+**Deadline:** 26 days from the team's agreed start date.
 
 **Team:** Initially four people; three use Windows; two have little or no technical experience; all are willing to contribute about two hours per day. The project must remain finishable by two people if two members withdraw.
 
@@ -22,7 +22,7 @@ The project combines three meaningful areas of computer science:
 
 1. **Networking and data processing:** IP addresses, ports, protocols, flow records, endpoint relationships and aggregation.
 2. **Graphics and visualization:** nodes, edges, graph layouts, interaction, tables and visual encoding using Qt.
-3. **Machine learning:** feature selection, preprocessing, standardization, K-nearest neighbours, train/test evaluation and classification metrics.
+3. **Machine learning:** feature selection, preprocessing, gradient-boosted decision trees, train/validation/test evaluation and classification metrics.
 
 It is unconventional in its combination, while still teaching transferable fundamentals: C++ data structures, algorithms, file I/O, modular design, GUI development, numerical computing, testing and build systems.
 
@@ -47,7 +47,7 @@ It is unconventional in its combination, while still teaching transferable funda
 5. Aggregate communication into endpoint-pair summaries while preserving individual flow records and direction.
 6. Display endpoints as nodes and communication relationships as edges in Qt Graphics View.
 7. Let the user select a node or edge and inspect its details.
-8. Implement KNN classification in C++ for individual flow records.
+8. Implement gradient boosting (boosted decision trees) in C++ to classify individual flow records.
 9. Evaluate the classifier using a held-out test set and report precision, recall, F1 and a confusion matrix.
 10. Associate predictions with original flows and summarize flagged flows on graph edges.
 11. Provide basic tests, documentation and a reproducible demo.
@@ -91,10 +91,10 @@ Visual convention:
 | Graph drawing | Qt Graphics View | `QGraphicsScene`, `QGraphicsView`, ellipse/line/text items. |
 | Data structures | STL | `vector`, `unordered_set`, `map`/`unordered_map`, `array`, algorithms. |
 | Input | CSV flow files | Use a small CSV parser or a carefully tested parser; do not naïvely split on commas if quoted fields may occur. |
-| ML | Custom KNN | Implement feature scaling, distance, neighbour selection and voting in C++. |
+| ML | Custom gradient boosting | Implement regression-tree training (split search), log-loss gradients, boosting rounds with a learning rate, and scoring in C++. No feature scaling needed. |
 | Build | CMake | Verify from day one on Windows and Linux. |
 | Dependencies | Qt installer / vcpkg where useful | Avoid introducing too many dependencies. |
-| Tests | GoogleTest or focused executable tests | Test parser, aggregation, KNN and evaluation separately. |
+| Tests | GoogleTest or focused executable tests | Test parser, aggregation, gradient boosting and evaluation separately. |
 | Version control | Git + GitHub | Small commits, shared interfaces, code reviews. |
 
 ## 7. Development principle
@@ -121,4 +121,4 @@ By the end of the first 48 hours:
 - A basic Qt application draws a few hard-coded nodes and edges.
 - The team has agreed on `FlowRecord` and `GraphData` interfaces.
 
-**First coding task:** load a small CSV using C++ and print ten valid records. In parallel, make a Qt window draw a few hard-coded circles and connecting lines. Do not begin with KNN, animation or live capture.
+**First coding task:** load a small CSV using C++ and print ten valid records. In parallel, make a Qt window draw a few hard-coded circles and connecting lines. Do not begin with gradient boosting, animation or live capture.

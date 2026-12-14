@@ -1,5 +1,5 @@
 #pragma once
-// FlowTable: the individual flow records with the model's prediction.
+// FlowTable: the individual flow records with the model's prediction and attack score.
 // Can be narrowed to the selected node/edge and/or to flagged flows only.
 //
 // Note: QTableWidget is simple to learn but slow above ~50k rows.

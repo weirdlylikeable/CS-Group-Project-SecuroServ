@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SecuroServ Intrusion Types</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+<style>
+/* VOICE work: an incident report, plain about what the model could and could not see
+   IDEA a security team's weekly incident board: one lane per day, one block per attack
+   PICTURE week timeline at true time scale, blocks coloured by intrusion type, labelled on the bar
+   COLOUR black ground; reds, rose, white and greys for the seven types
+   TYPE Archivo 800 + Inter
+   LAYOUT finding and timeline first, type cards below, full table last; phone stacks */
+#tlfig{min-height:440px;margin-top:6px}
+.cards{display:flex;flex-wrap:wrap;gap:12px;margin-top:16px}
+.cards .card{flex:1 1 260px}
+.card{text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;color:var(--ink);cursor:pointer;display:grid;gap:8px;align-content:start}
+.card:hover{border-color:#4a4a52}
+.card[aria-pressed=true]{border-color:var(--red);background:#1a0807}
+.card .t{display:flex;align-items:center;gap:10px;font-weight:600;font-size:17px}
+.card .t i{width:14px;height:14px;border-radius:3px;flex:none}
+.card .big{font:800 28px/1 Archivo,Inter,sans-serif;font-variant-numeric:tabular-nums}
+.card .big small{font:500 14px Inter,sans-serif;color:var(--mute);margin-left:6px}
+.card p{color:var(--mute);font-size:14px}
+.card .meta{font-size:14px;color:#d4d4d8}
+.card .caught{display:flex;justify-content:space-between;font-size:14px;color:#d4d4d8}
+.card .caught b{font-variant-numeric:tabular-nums}
+.card .caught b.low{color:var(--hot)}
+.head-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 18px}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:8px}
+</style>
+</head>
+<body>
+<header class="site"><div class="top"><a class="brand" href="index.html"><img src="logo.svg" alt="">SecuroServ</a><div class="topnav" id="topnav"></div></div></header>
+
+<main>
+<section class="band intro">
+  <div class="wrap">
+    <h1>Intrusion types</h1>
+    <p class="lead" id="finding">Which kinds of intrusion took place, when, and how many of their flows the model caught.</p>
+    <div class="stats" id="stats"></div>
+    <p class="sample">Sample data: generated flows following the CIC-IDS2017 attack schedule (3–7 July 2017).</p>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <div class="panel">
+      <div class="head-row"><h2>When each intrusion happened</h2><span class="sub" id="filterNote">All types · click a type below to focus on it</span></div>
+      <div class="fig" id="tlfig"><svg id="tlsvg" role="img" aria-label="Timeline of the capture week, one lane per day from 08:00 to 18:00, with a coloured block for each attack"></svg></div>
+    </div>
+
+    <div class="cards" id="cards" role="group" aria-label="Intrusion types"></div>
+
+    <div class="panel" style="margin-top:18px">
+      <h2>Every attack label in the data</h2>
+      <p class="sub">The model only answers attack or not; the type in this table is the dataset's own label.</p>
+      <div class="scroll"><table id="tbl"><thead><tr><th>Label</th><th>Type</th><th>When</th><th class="num">Flows</th><th class="num">Caught</th><th class="num">Missed</th><th class="num">Caught %</th><th class="num">Avg score</th></tr></thead><tbody></tbody></table></div>
+      <p class="note">The current gradient-boosting model is binary: it flags a flow as ATTACK or not. The intrusion type shown here comes from the dataset's labels. To name the type for new, unlabelled traffic, the ML team would train a multi-class model (one set of trees per type), which the same pages could then display.</p>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="foot" id="sitefoot"></footer>
+
+<script src="site.js"></script>
+<script src="data.js"></script>
+<script>
+{
+const S=window.SS,esc=S.esc,fmt=S.fmt;
+const att=S.flows.filter(f=>f.label!=='BENIGN');
+let focus=null;
+
+// Per label and per category summaries
+const L={};att.forEach(f=>{const x=L[f.label]||(L[f.label]={label:f.label,cat:f.cat,n:0,c:0,score:0,day:f.day,from:f.t,to:f.t,src:{},dst:{}});
+  x.n++;if(f.pred)x.c++;x.score+=f.score;x.from=Math.min(x.from,f.t);x.to=Math.max(x.to,f.t);x.src[f.src]=(x.src[f.src]||0)+1;x.dst[f.dst]=(x.dst[f.dst]||0)+1});
+const labels=Object.values(L).sort((a,b)=>a.day-b.day||a.from-b.from);
+const C={};Object.keys(S.cats).forEach(k=>C[k]={key:k,...S.cats[k],n:0,c:0,ls:[]});
+labels.forEach(l=>{const c=C[l.cat];c.n+=l.n;c.c+=l.c;c.ls.push(l)});
+const cats=Object.values(C).filter(c=>c.n).sort((a,b)=>b.n-a.n);
+const top=o=>Object.entries(o).sort((a,b)=>b[1]-a[1]);
+const span=c=>{const days=[...new Set(c.ls.map(l=>l.day))];return days.map(d=>{const ls=c.ls.filter(l=>l.day===d);return `${S.days[d].short} ${S.clock(Math.min(...ls.map(l=>l.from)))}–${S.clock(Math.max(...ls.map(l=>l.to)))}`}).join(', ')};
+const srcText=o=>{const t=top(o);return t.length>2?`${esc(t[0][0])} and ${t.length-1} more`:t.map(x=>esc(x[0])).join(', ')};
+
+// Finding + stats
+const total=att.length,caught=att.filter(f=>f.pred).length,worst=[...cats].sort((a,b)=>a.c/a.n-b.c/b.n)[0];
+document.getElementById('finding').textContent=`${cats.length} kinds of intrusion across the capture week. ${cats[0].name} makes up ${S.pct(cats[0].n/total)} of attack flows; ${worst.name.toLowerCase()} is the hardest for the model, with only ${S.pct(worst.c/worst.n)} of its flows caught.`;
+document.getElementById('stats').innerHTML=[[fmt(total),'Attack flows',true],[String(cats.length),'Intrusion types'],[String(labels.length),'Dataset labels'],[S.pct(caught/total,1),'Caught by the model'],[fmt(total-caught),'Missed']].map(([v,l,a])=>`<div class="stat${a?' alert':''}"><b>${v}</b><span>${l}</span></div>`).join('');
+
+// Cards
+const cardsEl=document.getElementById('cards');
+cardsEl.innerHTML=cats.map(c=>{const r=c.c/c.n,src={},dst={};c.ls.forEach(l=>{Object.entries(l.src).forEach(([k,v])=>src[k]=(src[k]||0)+v);Object.entries(l.dst).forEach(([k,v])=>dst[k]=(dst[k]||0)+v)});
+  return `<button type="button" class="card" data-c="${c.key}" aria-pressed="false"><span class="t"><i style="background:${c.color}"></i>${esc(c.name)}</span>
+  <span class="big">${fmt(c.n)}<small>flows · ${S.pct(c.n/total)}</small></span><p>${esc(c.about)}</p>
+  <span class="meta">${esc(span(c))}<br>From ${srcText(src)} to ${srcText(dst)}</span>
+  <span class="caught"><span>Caught by the model</span><b class="${r<.6?'low':''}">${S.pct(r)}</b></span><span class="bar"><i style="width:${(r*100).toFixed(1)}%;background:#e10600"></i></span></button>`}).join('');
+cardsEl.addEventListener('click',e=>{const b=e.target.closest('.card');if(!b)return;focus=focus===b.dataset.c?null:b.dataset.c;update()});
+
+// Table
+function table(){
+  document.querySelector('#tbl tbody').innerHTML=labels.filter(l=>!focus||l.cat===focus).map(l=>{const r=l.c/l.n;return `<tr><td>${esc(l.label)}</td><td><span class="sw" style="background:${S.cats[l.cat].color}"></span>${esc(S.cats[l.cat].name)}</td><td style="white-space:nowrap">${S.days[l.day].short} ${S.clock(l.from)}–${S.clock(l.to)}</td><td class="num">${fmt(l.n)}</td><td class="num">${fmt(l.c)}</td><td class="num${l.n-l.c?' flag':''}">${fmt(l.n-l.c)}</td><td class="num">${S.pct(r)}</td><td class="num">${(l.score/l.n).toFixed(2)}</td></tr>`}).join('');
+}
+
+// Timeline
+const svg=document.getElementById('tlsvg');
+function draw(){
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+  const narrow=W<560,m={l:narrow?40:92,r:12,t:8,b:28},iw=W-m.l-m.r,lane=(H-m.t-m.b)/5;
+  const X=t=>m.l+(t-S.start)/(S.end-S.start)*iw;
+  let s='';
+  for(let h=0;h<=10;h+=narrow?2:1){const x=X(S.start+h*60);s+=`<line x1="${x}" x2="${x}" y1="${m.t}" y2="${H-m.b}" stroke="#1d1d21"/><text x="${x}" y="${H-8}" fill="#8a8a92" font-size="12" text-anchor="${h===0?'start':h===10?'end':'middle'}">${S.clock(S.start+h*60)}</text>`}
+  S.days.forEach((d,i)=>{
+    const y=m.t+i*lane;
+    s+=`<rect x="${m.l}" y="${(y+4).toFixed(1)}" width="${iw}" height="${(lane-8).toFixed(1)}" fill="#0e0e10" rx="6"/>`;
+    s+=`<text x="${m.l-10}" y="${(y+lane/2+5).toFixed(1)}" fill="#d4d4d8" font-size="13" font-weight="600" text-anchor="end">${narrow?d.short:d.name}</text>`;
+    const ls=labels.filter(l=>l.day===i);
+    if(!ls.length)s+=`<text x="${m.l+12}" y="${(y+lane/2+5).toFixed(1)}" fill="#6b6b74" font-size="13">Normal traffic only</text>`;
+    // place blocks (and their labels) in up to three rows so nothing overlaps
+    const rowEnd=[-1e9,-1e9,-1e9],rows=3,h=(lane-14)/rows;
+    ls.forEach(l=>{
+      const name=l.label.replace('Web Attack - ','Web: ').replace('DoS ','');
+      const x1=X(l.from),x2=Math.max(X(l.to),x1+6),need=narrow?0:name.length*6.8+12;
+      let row=rowEnd.findIndex(e=>x1>e+6);if(row<0)row=rowEnd.indexOf(Math.min(...rowEnd));
+      rowEnd[row]=x2+need;
+      const yy=y+7+row*h,c=S.cats[l.cat],on=!focus||focus===l.cat;
+      s+=`<g opacity="${on?1:.15}"><rect x="${x1.toFixed(1)}" y="${yy.toFixed(1)}" width="${(x2-x1).toFixed(1)}" height="${(h-3).toFixed(1)}" rx="3" fill="${c.color}"><title>${esc(l.label)} · ${S.days[i].name} ${S.clock(l.from)}–${S.clock(l.to)} · ${fmt(l.n)} flows, ${S.pct(l.c/l.n)} caught</title></rect>`;
+      if(!narrow)s+=`<text x="${(x2+5).toFixed(1)}" y="${(yy+h/2+2).toFixed(1)}" fill="#e4e4e7" font-size="12" style="paint-order:stroke;stroke:#0e0e10;stroke-width:4px">${esc(name)}</text>`;
+      s+='</g>';
+    });
+  });
+  svg.innerHTML=s;
+}
+function update(){
+  [...cardsEl.children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.c===focus)));
+  document.getElementById('filterNote').textContent=focus?`Showing ${S.cats[focus].name} · click it again to show all`:'All types · click a type below to focus on it';
+  draw();table();
+}
+const ro=new ResizeObserver(draw);ro.observe(svg);
+update();
+}
+</script>
+</body>
+</html>

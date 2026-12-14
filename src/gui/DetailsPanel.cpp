@@ -2,6 +2,7 @@
 
 #include <QFormLayout>
 #include <QLabel>
+#include <QScrollArea>
 #include <QStyle>
 #include <QVBoxLayout>
 
@@ -30,7 +31,20 @@ DetailsPanel::DetailsPanel(QWidget* parent) : QFrame(parent)
     m_note->setObjectName("Note");
     m_note->setWordWrap(true);
 
-    auto* layout = new QVBoxLayout(this);
+    // Contents scroll when they are taller than the panel (e.g. the model overview).
+    auto* inner = new QWidget();
+    inner->setObjectName("DetailsInner");
+    auto* scroll = new QScrollArea(this);
+    scroll->setObjectName("DetailsScroll");
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setWidget(inner);
+    auto* outer = new QVBoxLayout(this);
+    outer->setContentsMargins(1, 1, 1, 1);
+    outer->addWidget(scroll);
+
+    auto* layout = new QVBoxLayout(inner);
     layout->setContentsMargins(18, 16, 18, 18);
     layout->setSpacing(6);
     layout->addWidget(m_title);
@@ -63,7 +77,8 @@ void DetailsPanel::setDetails(const QString& panelTitle, const QString& heading,
         key->setObjectName("FormKey");
         auto* value = new QLabel(row.second);
         value->setObjectName("FormValue");
-        value->setWordWrap(true);
+        // Values are short or split with \n; word wrap inside a form layout can clip the last line.
+        value->setWordWrap(false);
         value->setTextInteractionFlags(Qt::TextSelectableByMouse);
         m_form->addRow(key, value);
     }

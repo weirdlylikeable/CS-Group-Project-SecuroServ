@@ -13,10 +13,10 @@ FlowRecord collection -------------------------------+
         |                                              |
         v                                              v
 Network flow processor                         ML feature pipeline
-        |                                      clean/select/scale features
+        |                                      clean/select features
         v                                              |
 GraphData (nodes + edges)                              v
-        |                                        C++ KNN classifier
+        |                                   C++ gradient boosting classifier
         |                                              |
         |                                         Predictions
         +----------------------+-----------------------+
@@ -55,13 +55,22 @@ Do not assume every dataset variant contains all these columns. Keep optional fi
 ```cpp
 struct Prediction {
     std::size_t flowId{};
-    bool predictedAttack{};
-    int attackVotes{};
-    int neighbourCount{};
+    bool predictedAttack{};   // attackScore >= ModelInfo::threshold
+    double attackScore{};     // 0..1
+};
+
+struct ModelInfo {            // shown in the GUI's model overview
+    std::string name = "Gradient boosting";
+    int treeCount{};
+    int maxDepth{};
+    double learningRate{};
+    double threshold = 0.5;
+    std::vector<std::pair<std::string, double>> featureImportance;   // most important first
+    bool simulated = false;
 };
 ```
 
-Do not store a neighbour vote proportion as a calibrated probability. If 4 of 5 neighbours vote ATTACK, call it a 4/5 vote, not an 80% probability of an attack.
+`attackScore` is `sigmoid(baseScore + learningRate × sum of tree outputs)`. Call it an attack score, not a guaranteed probability: boosted trees are only roughly calibrated unless calibration is added and checked. Choose the threshold on validation data, never on the test set.
 
 ```cpp
 struct NodeData {
@@ -124,12 +133,13 @@ A naïve `getline` plus split-on-comma parser may fail on quoted CSV fields. Eit
 ### C. ML preprocessing and classifier
 
 - Select a small number of numerical features initially.
-- Exclude IP addresses, row IDs, flow IDs, timestamps and labels from distance features.
+- Exclude IP addresses, row IDs, flow IDs, timestamps and labels from model features.
 - Consider excluding destination port in the first model or explicitly evaluating it separately; it may create shortcut learning tied to the dataset's service/attack setup.
 - Handle missing and non-finite values.
-- Fit scaling parameters on training data only.
-- Apply the same parameters to test and future records.
-- Implement KNN distance and voting in C++.
+- Trees split on raw values, so feature scaling is not needed (`FeatureScaler` is optional).
+- Any preprocessing that learns from data (e.g. a fill value for missing data) is fitted on training data only and reused for test and future records.
+- Implement gradient-boosted decision trees in C++ (see section 7).
+- Classes are imbalanced: compare against a majority-class baseline and watch recall on the ATTACK class.
 - Use a simple, reproducible train/test procedure.
 
 Candidate initial features (verify exact headers and value quality):
@@ -185,8 +195,8 @@ NetCanvas/
 │   ├── GraphData.h
 │   ├── CsvReader.h
 │   ├── FlowProcessor.h
-│   ├── FeatureScaler.h
-│   ├── KnnClassifier.h
+│   ├── FeatureExtractor.h
+│   ├── GradientBoosting.h
 │   ├── ModelEvaluator.h
 │   └── NetworkGraph.h
 ├── src/
@@ -194,15 +204,15 @@ NetCanvas/
 │   ├── MainWindow.cpp
 │   ├── CsvReader.cpp
 │   ├── FlowProcessor.cpp
-│   ├── FeatureScaler.cpp
-│   ├── KnnClassifier.cpp
+│   ├── FeatureExtractor.cpp
+│   ├── GradientBoosting.cpp
 │   ├── ModelEvaluator.cpp
 │   └── NetworkGraph.cpp
 ├── data/                 # Small sample only; do not commit large restricted files
 ├── tests/
 │   ├── test_csv.cpp
 │   ├── test_flows.cpp
-│   ├── test_knn.cpp
+│   ├── test_gradient_boosting.cpp
 │   └── test_metrics.cpp
 └── docs/
     ├── architecture.md
@@ -223,34 +233,39 @@ Do not create every file on Day 1. Add files as the corresponding modules are im
 | `const` references | Passing large records without copying |
 | Constructors | Initializing objects |
 | RAII | File and resource lifetime |
-| `std::sort` / `std::partial_sort` / `std::nth_element` | Selecting nearest neighbours |
+| `std::sort` / `std::nth_element` | Sorting a feature's values to find candidate split points |
+| `std::exp` / `std::log` | Sigmoid and log-odds in gradient boosting |
 | Lambdas | Comparators and filtering |
 | CMake | Multi-file cross-platform builds |
 | Qt signals/slots | Responding to user interaction |
 
-Start with structs and free functions. A `KnnClassifier` and `FeatureScaler` class are reasonable later. Advanced inheritance and template metaprogramming are unnecessary.
+Start with structs and free functions. A `GradientBoostingModel` struct with free functions (`trainGradientBoosting`, `predictScore`) is enough; a class is reasonable later. Advanced inheritance and template metaprogramming are unnecessary.
 
-## 7. KNN implementation outline
+## 7. Gradient boosting implementation outline
 
-Represent each example as a feature vector plus a label. For each test flow:
+The interface is in `include/ml/GradientBoosting.h`. Represent each example as a `FeatureVector` plus a label `y` (1 = ATTACK, 0 = BENIGN).
 
-1. Transform features using training-set scaling parameters.
-2. Calculate Euclidean distance to each training example.
-3. Select the nearest `k` examples (start with `k=5`; compare `k=3,5,7`).
-4. Vote on BENIGN versus ATTACK.
-5. Return the predicted label and vote counts.
+Training (binary log-loss):
 
-Euclidean distance:
+1. **Start:** `F(x) = baseScore = log(p / (1 - p))`, where `p` is the share of ATTACK rows in the training data.
+2. **For each round m = 1 … treeCount:**
+   1. For every row, `prob = sigmoid(F(x))` and the residual `r = y - prob` (the negative gradient).
+   2. Fit a small regression tree (depth ≤ `maxDepth`) to the residuals. For each node, try every feature and candidate split value; keep the split with the largest drop in squared error, and stop when a side would have fewer than `minSamplesLeaf` rows.
+   3. Set each leaf's value with a Newton step: `sum(r) / sum(prob × (1 - prob))` over the rows in that leaf.
+   4. Update `F(x) += learningRate × tree(x)` for every row. Record each split's gain against its feature for importance.
+3. **Score:** `attackScore = sigmoid(F(x))`, with `sigmoid(z) = 1 / (1 + exp(-z))`. Predict ATTACK when `attackScore >= threshold`.
 
-`d(x,y) = sqrt(sum_i((x[i] - y[i])^2))`
+Starting settings: 150 trees, depth 3, learning rate 0.1, `minSamplesLeaf` 20, threshold 0.5. Tune tree count, depth and learning rate on a validation split (or stop early when validation loss stops improving), then report once on the test set.
 
-For large training samples, a naïve implementation that sorts every training example for each prediction can be slow. Use `partial_sort` or `nth_element` if needed. Begin with a manageable subset and benchmark.
+Speed: trying every value as a split is slow on large files. Sort each feature once, or bucket each feature into about 64 quantile bins and only test bin edges. Start with a manageable sample (for example 20,000 rows) and benchmark.
+
+Feature importance: total split gain per feature divided by the total gain of all splits. Show it in the model overview, and treat it as a hint rather than proof of cause.
 
 ## 8. Evaluation design
 
 - Use a held-out test set.
 - Start with a stratified 80/20 split if appropriate, but inspect the capture-day structure and duplicates first.
-- Avoid fitting preprocessing parameters on test data.
+- Avoid fitting preprocessing parameters or tuning tree settings on test data; use a validation split.
 - Avoid duplicate or near-duplicate records crossing the split where feasible.
 - Consider a grouped or capture-day holdout experiment as a more demanding generalization check; interpret it carefully because days/scenarios may have different class composition.
 - Compare against a majority-class baseline.
@@ -261,7 +276,7 @@ For large training samples, a naïve implementation that sorts every training ex
 
 - CSV: valid row, malformed row, missing field, non-finite numeric feature, empty file.
 - Aggregation: repeated same-direction flow, reverse-direction flow, two protocols, isolated endpoint, edge-to-flow references.
-- KNN: obvious simple case, tie case, correct neighbour selection, fixed random seed.
-- Scaling: zero-variance feature, missing data handling, training-only fit.
+- Gradient boosting: a single split separates a toy dataset perfectly; base score equals the training log-odds; leaf values match a hand-worked example; training loss falls each round; same seed gives identical trees; `minSamplesLeaf` and `maxDepth` are respected; scores stay between 0 and 1.
+- Features: missing and non-finite values handled; constant feature never chosen for a split.
 - Metrics: known small confusion matrix with hand-checked results.
 - Integration: load a small sample CSV and render a graph with predictions.

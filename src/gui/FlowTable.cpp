@@ -10,7 +10,7 @@
 
 namespace {
 enum Column { ColId, ColTime, ColSource, ColSrcPort, ColDest, ColDstPort, ColProto,
-              ColDuration, ColPackets, ColLabel, ColPrediction, ColVotes, ColumnCount };
+              ColDuration, ColPackets, ColLabel, ColPrediction, ColScore, ColumnCount };
 
 QTableWidgetItem* numberItem(double value, int decimals = 0)
 {
@@ -60,7 +60,7 @@ FlowTable::FlowTable(QWidget* parent) : QWidget(parent)
     m_table = new QTableWidget(0, ColumnCount);
     m_table->setHorizontalHeaderLabels({"ID", "Time", "Source IP", "Src port", "Destination IP", "Dst port",
                                         "Protocol", "Duration (ms)", "Packets", "Original label",
-                                        "Prediction", "KNN votes"});
+                                        "Prediction", "Attack score"});
     m_table->verticalHeader()->setVisible(false);
     m_table->setAlternatingRowColors(true);
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -154,16 +154,16 @@ void FlowTable::rebuild()
         m_table->setItem(row, ColLabel, textItem(QString::fromStdString(f.originalLabel)));
 
         auto* pred = textItem(p.predictedAttack ? "ATTACK" : "BENIGN");
-        auto* votes = textItem(QString("%1 of %2").arg(p.attackVotes).arg(p.neighbourCount));
+        auto* score = numberItem(p.attackScore, 2);   // "0.93"; same width, so it sorts correctly as text
         if (p.predictedAttack) {
             QFont bold = pred->font();
             bold.setBold(true);
             pred->setFont(bold);
             pred->setForeground(red);
-            votes->setForeground(red);
+            score->setForeground(red);
         }
         m_table->setItem(row, ColPrediction, pred);
-        m_table->setItem(row, ColVotes, votes);
+        m_table->setItem(row, ColScore, score);
         ++shown;
     }
 
