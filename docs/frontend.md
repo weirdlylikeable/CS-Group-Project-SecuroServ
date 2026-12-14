@@ -31,8 +31,21 @@ cmake --build build -j
 
 Tested here with Qt 6.4 and GCC 13; any Qt 6.4 or newer should work.
 
-The app now opens on a sign-in window. On first run it creates a demo account:
-**demo@giki.edu.pk** / **Secure-Flows-26** (remove `seedDemoAccount()` in `main.cpp` before any real use).
+The app opens on a sign-in window. Use **Create an account** with a `@giki.edu.pk` address.
+
+For a classroom demo you can have a first account created automatically by setting two environment
+variables before starting the app (it is only added when no accounts exist yet):
+
+```bash
+# Windows (Command Prompt):  set SECUROSERV_DEMO_EMAIL=...   and   set SECUROSERV_DEMO_PASSWORD=...
+# Linux / macOS:
+export SECUROSERV_DEMO_EMAIL="your.demo@giki.edu.pk"
+export SECUROSERV_DEMO_PASSWORD="<a password that meets the rules>"
+```
+
+Never write a login into the code or docs: GitGuardian checks every pull request for passwords in
+the source and fails the check if it finds one. Tests generate their passwords at run time
+(`makePassword()` in `tests/auth/test_auth.cpp`).
 
 ### Run the tests
 

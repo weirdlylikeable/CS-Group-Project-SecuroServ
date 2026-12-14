@@ -208,12 +208,11 @@ SignInResult UserStore::signIn(const QString& email, const QString& password, co
     return r;
 }
 
-bool UserStore::seedDemoAccount()
+bool UserStore::seedDemoAccount(const QString& email, const QString& password)
 {
     if (!m_users.isEmpty())
         return false;
-    return createAccount(QStringLiteral("Demo User"), QString::fromLatin1(kDemoEmail),
-                         QString::fromLatin1(kDemoPassword)).status == RegisterStatus::Ok;
+    return createAccount(QStringLiteral("Demo User"), email, password).status == RegisterStatus::Ok;
 }
 
 } // namespace auth

@@ -67,10 +67,11 @@ public:
     SignInResult signIn(const QString& email, const QString& password,
                         const QDateTime& now = QDateTime::currentDateTimeUtc());
 
-    // Adds demo@giki.edu.pk when the store has no accounts yet. Remove before any real use.
-    static constexpr const char* kDemoEmail = "demo@giki.edu.pk";
-    static constexpr const char* kDemoPassword = "Secure-Flows-26";
-    bool seedDemoAccount();
+    // Adds a first "Demo User" account when the store has no accounts yet, following the
+    // same rules as any other account. main.cpp calls it only when the environment variables
+    // SECUROSERV_DEMO_EMAIL and SECUROSERV_DEMO_PASSWORD are set, so no login is ever
+    // written into the source code.
+    bool seedDemoAccount(const QString& email, const QString& password);
 
 private:
     int indexOf(const QString& email) const;
