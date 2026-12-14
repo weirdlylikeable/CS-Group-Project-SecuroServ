@@ -135,6 +135,7 @@ background thread so the window stays responsive.
 | `confidence.html` | **Model confidence** — score histograms for benign flows and real attacks, live threshold slider updating precision, recall, F1 and the confusion matrix, confidence bands, average score per attack |
 | `login.html` | Sign-in page described above |
 | `site.css`, `site.js` | Shared styles, header (one button per feature page, plus Sign in / Sign out; folds into a "Features" menu on narrow screens) and footer |
+| `transitions.css`, `transitions.js` | **Page transitions** on every page: the header stays in place, the page slides left or right (by page order, or by history for the Back/Forward buttons), the highlighted feature button glides to the new one; links within a page scroll smoothly; pages are prefetched on hover. Uses cross-document View Transitions (Chrome/Edge 126+, Safari 18.2+); other browsers get a short fade; off when the system asks for reduced motion. `transitions.js` must load in `<head>` without `async`/`defer` |
 | `data.js` | **Sample data** used by the feature pages: about 3,500 generated flows over the CIC-IDS2017 capture week (3–7 July 2017), same victim network, attacker addresses and attack schedule, with simulated attack scores |
 | `app-screenshot.webp`, `logo.svg` | Images |
 

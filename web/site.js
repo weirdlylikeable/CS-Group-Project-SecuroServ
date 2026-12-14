@@ -59,7 +59,7 @@
     out.textContent = 'Sign out';
     out.addEventListener('click', function () {
       try { sessionStorage.removeItem('securoserv.session'); } catch (err) {}
-      location.href = 'login.html';
+      if (window.SSgo) window.SSgo('login.html'); else location.href = 'login.html';
     });
     acct.appendChild(who);
     acct.appendChild(out);
