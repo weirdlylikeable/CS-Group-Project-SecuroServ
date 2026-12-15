@@ -5,8 +5,8 @@
 // When the real modules exist, MainWindow calls them instead:
 //   loadFlows()        -> src/data/CsvReader.cpp
 //   buildNetworkGraph() -> src/data/FlowProcessor.cpp
-//   predictFlows()     -> src/ml/GradientBoosting.cpp
-//   describeModel()    -> src/ml/GradientBoosting.cpp
+//   predictFlows()     -> the XGBoost model in ml/ (interface to be agreed)
+//   describeModel()    -> the XGBoost model in ml/
 
 #include "common/FlowRecord.h"
 #include "common/GraphData.h"

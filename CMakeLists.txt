@@ -42,11 +42,10 @@ set(GUI_SOURCES
     resources/resources.qrc
 )
 
-# ---- Data + ML modules -------------------------------------------------
-# Add these when they have code (empty files are skipped for now):
-#   src/data/CsvReader.cpp  src/data/DataValidator.cpp  src/data/FlowProcessor.cpp
-#   src/ml/FeatureExtractor.cpp  src/ml/GradientBoosting.cpp  src/ml/ModelEvaluator.cpp
-#   (src/ml/FeatureScaler.cpp is optional: tree models don't need scaled features)
+# ---- Data modules --------------------------------------------------------
+# When the CSV reader and flow processor are written, add their sources to GUI_SOURCES above
+# (for example src/data/CsvReader.cpp, src/data/FlowProcessor.cpp).
+# The ML engine is XGBoost in ml/; see the SECUROSERV_BUILD_ML_TOOLS option below.
 
 # WIN32 = no console window on Windows (remove it to see std::cout while debugging)
 add_executable(SecuroServ WIN32 ${GUI_SOURCES})
