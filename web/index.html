@@ -79,11 +79,8 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--hot);outline-offset
 
 <style>
 .app{background:#0e0e10;border-block:1px solid var(--line)}
-.app-grid{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(0,1fr);gap:40px;align-items:start;margin-top:40px}
-.shot{margin:0;border-radius:12px;overflow:hidden;border:1px solid #2e2e33;box-shadow:0 30px 60px -30px rgba(225,6,0,.35)}
-.shot img{display:block;width:100%;height:auto}
 .cap{font-size:13px;color:var(--mute);margin-top:10px}
-.areas{list-style:none;margin:0;padding:0;display:grid;gap:22px}
+.areas{list-style:none;margin:36px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px 28px}
 .areas li{border-top:1px solid var(--line);padding-top:16px}
 .areas h3{margin-bottom:6px}
 .areas p{color:var(--mute);font-size:15px}
@@ -91,23 +88,19 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--hot);outline-offset
 .red-means svg{width:72px;height:24px}
 .red-means p{color:#e4e4e7}
 @media (max-width:520px){.red-means{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:900px){.app-grid{grid-template-columns:minmax(0,1fr)}.areas{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:900px){.areas{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:520px){.areas{grid-template-columns:minmax(0,1fr)}}
 </style>
 <section class="band app" id="app">
   <div class="wrap">
     <h2>One window, four areas</h2>
     <p class="lead">Built with Qt 6 Widgets and Qt Graphics View, with a black and red theme that looks the same on Windows and Linux.</p>
-    <div class="app-grid">
-      <div><figure class="shot"><img src="app-screenshot.webp" width="1360" height="860" alt="SecuroServ desktop app: summary counters at the top, a network graph with one thick red connection selected, its details on the right, and its 30 flows listed in a table below."></figure>
-      <p class="cap">Running on demo data: made-up flows in CIC-IDS2017 style, simulated predictions.</p></div>
       <ul class="areas">
         <li><h3>Summary</h3><p>Endpoints, flow records, protocols and flagged flows, counted from the loaded file.</p></li>
         <li><h3>Network topology</h3><p>Endpoints on a ring, line width by flow count. Zoom, pan, drag nodes, click to select.</p></li>
         <li><h3>Details</h3><p>For a connection: flows each way, flagged count, highest and average attack score, ports and dataset labels.</p></li>
         <li><h3>Flow table</h3><p>Every record with its prediction and attack score from 0 to 1, filtered to the selection or to disagreements.</p></li>
       </ul>
-    </div>
     <div class="red-means">
       <svg viewBox="0 0 72 24" aria-hidden="true"><line x1="10" y1="12" x2="62" y2="12" stroke="#e10600" stroke-width="5" stroke-linecap="round"/><circle cx="8" cy="12" r="7" fill="#f2f2f3"/><circle cx="64" cy="12" r="7" fill="#e10600"/></svg>
       <p><strong>What a red connection means.</strong> At least one flow on it was classified ATTACK by the model. It is not proof that the connection is malicious or that a host is compromised, so the app always shows how many flows are flagged out of the total.</p>

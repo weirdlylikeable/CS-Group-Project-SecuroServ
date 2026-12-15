@@ -167,7 +167,7 @@ void MainWindow::openCsv()
 
     // INTEGRATION POINT — when the data and ML modules are ready:
     //   auto flows = loadFlows(path.toStdString());          // CsvReader
-    //   auto predictions = predictFlows(m_trainedModel, flows);   // GradientBoosting
+    //   auto predictions = predictFlows(m_trainedModel, flows);   // XGBoost model in ml/ (interface to be agreed)
     //   auto graph = buildNetworkGraph(flows, predictions);   // FlowProcessor (fills flagged counts)
     //   m_demo = false;
     //   setData(std::move(flows), std::move(predictions), std::move(graph),

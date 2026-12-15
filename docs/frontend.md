@@ -4,8 +4,6 @@ This covers the Qt Widgets desktop interface and the project webpage in `web/`.
 The data reader, flow processor and gradient-boosting classifier are not connected yet; the app
 runs on built-in demo data until they are.
 
-![SecuroServ desktop app](../web/app-screenshot.webp)
-
 ## Build and run
 
 ### Windows (Qt Creator — easiest)
@@ -114,7 +112,7 @@ block showing the three calls:
 
 ```cpp
 auto flows       = loadFlows(path.toStdString());          // src/data/CsvReader.cpp
-auto predictions = predictFlows(model, flows);              // src/ml/GradientBoosting.cpp
+auto predictions = predictFlows(model, flows);              // XGBoost model in ml/ (interface to be agreed)
 auto graph       = buildNetworkGraph(flows, predictions);   // src/data/FlowProcessor.cpp
 setData(std::move(flows), std::move(predictions), std::move(graph),
         describeModel(model), QFileInfo(path).fileName());
@@ -126,10 +124,12 @@ Requirements for those functions, so the GUI can use their output unchanged:
 - `predictions[i]` must be the prediction for `flows[i]`, with `attackScore` from 0 to 1 and
   `predictedAttack == (attackScore >= threshold)`.
 - `describeModel()` fills `ModelInfo` (trees, depth, learning rate, threshold, feature importance).
+- The ML team's model is XGBoost multi-class (`ml/README.md`): it returns a probability per class, so
+  `Prediction` will grow a class and per-class probabilities once the class list is agreed.
 - `EdgeSummary::predictedAttackFlows` and `NodeData::flaggedFlows` are filled after predictions
   exist (see `demo::buildGraph` for a working example).
 
-Then add the `.cpp` files to `CMakeLists.txt` (there is a commented list) and replace the
+Then add the new `.cpp` files to `GUI_SOURCES` in `CMakeLists.txt` and replace the
 model-overview numbers with `ModelEvaluator` results from the held-out test set.
 
 For full-size CIC-IDS2017 files (hundreds of thousands of rows), swap `QTableWidget` in
@@ -150,7 +150,7 @@ background thread so the window stays responsive.
 | `site.css`, `site.js` | Shared styles, header (one button per feature page, plus Sign in / Sign out; folds into a "Features" menu on narrow screens) and footer |
 | `transitions.css`, `transitions.js` | **Page transitions** on every page: the header stays in place, the page slides left or right (by page order, or by history for the Back/Forward buttons), the highlighted feature button glides to the new one; links within a page scroll smoothly; pages are prefetched on hover. Uses cross-document View Transitions (Chrome/Edge 126+, Safari 18.2+); other browsers get a short fade; off when the system asks for reduced motion. `transitions.js` must load in `<head>` without `async`/`defer` |
 | `data.js` | **Sample data** used by the feature pages: about 3,500 generated flows over the CIC-IDS2017 capture week (3–7 July 2017), same victim network, attacker addresses and attack schedule, with simulated attack scores |
-| `app-screenshot.webp`, `logo.svg` | Images |
+| `logo.svg` | Logo |
 
 The feature pages read everything from `window.SS` in `data.js` (`flows`, `devices`, `cats`, `days`).
 To show real results, replace `data.js` with a file in the same shape exported from the app
@@ -170,13 +170,13 @@ cd web && python -m http.server 8000   # then open http://localhost:8000
 It can be hosted for free with GitHub Pages (Settings › Pages › deploy from branch, folder `/web`
 is not offered directly, so either move it to `/docs` or use a small Pages workflow).
 
-## Housekeeping done in this change
+## Housekeeping
 
-- Headers in `include/common` and `include/gui` were empty `.html` placeholders; they are now real
-  `.h` files. The ones in `include/data` and `include/ml` are still `.html` and should be renamed
-  to `.h` by whoever writes those modules.
-- `resources/styles/theme.css` was renamed to `theme.qss` (Qt's style sheet format).
-- Added a root `CMakeLists.txt` and `.gitignore` (build folders and large CSVs stay out of git).
-- `tests/integration/test_pipeline.cpp` includes `<wx/wx.h>` (wxWidgets). The project uses Qt, so
-  that include should go.
-- `data/README.md` and `docs/architecture.md` still use the old name **NetCanvas**.
+- Real `.h` headers replaced the old empty `.html` placeholders; `theme.css` became `theme.qss`.
+- Removed files that had no use yet: the empty `.cpp` placeholders in `src/data`, `src/ml`,
+  `tests/data` and `tests/ml`, the empty `.html` headers in `include/data` and `include/ml`, the
+  wxWidgets stub `tests/integration/test_pipeline.cpp`, the empty `icons.txt` / `image.txt`, the old
+  NetCanvas copy of the brief in `data/README.md`, and `include/ml/GradientBoosting.h` (a hand-written
+  model interface that the XGBoost approach in `ml/` replaces). Create files again when there is code
+  to put in them; everything removed is still in git history.
+- The landing page no longer shows an app screenshot.
