@@ -1,6 +1,6 @@
 #pragma once
 // ModelInfo: what the GUI shows about the trained model in the overview panel.
-// Filled by describeModel() in src/ml/GradientBoosting.cpp (demo values for now).
+// To be filled from the trained XGBoost model (see ml/); demo values for now.
 
 #include <string>
 #include <utility>

@@ -184,42 +184,28 @@ Add an interaction only after the static graph works. Clicking an edge should sh
 
 For a 26-day prototype, keep the GUI simple and responsive. Avoid complicated asynchronous architecture unless loading time makes it necessary.
 
-## 5. Suggested folder structure
+## 5. Folder structure
 
 ```text
-NetCanvas/
-├── CMakeLists.txt
+SecuroServ/
+├── CMakeLists.txt          # app, tests, optional ML tools (SECUROSERV_BUILD_ML_TOOLS)
 ├── include/
-│   ├── FlowRecord.h
-│   ├── Prediction.h
-│   ├── GraphData.h
-│   ├── CsvReader.h
-│   ├── FlowProcessor.h
-│   ├── FeatureExtractor.h
-│   ├── GradientBoosting.h
-│   ├── ModelEvaluator.h
-│   └── NetworkGraph.h
+│   ├── auth/               # sign-in rules and user store
+│   ├── common/             # FlowRecord.h, Prediction.h, GraphData.h, ModelInfo.h
+│   └── gui/                # Qt widgets
 ├── src/
 │   ├── main.cpp
-│   ├── MainWindow.cpp
-│   ├── CsvReader.cpp
-│   ├── FlowProcessor.cpp
-│   ├── FeatureExtractor.cpp
-│   ├── GradientBoosting.cpp
-│   ├── ModelEvaluator.cpp
-│   └── NetworkGraph.cpp
-├── data/                 # Small sample only; do not commit large restricted files
-├── tests/
-│   ├── test_csv.cpp
-│   ├── test_flows.cpp
-│   ├── test_gradient_boosting.cpp
-│   └── test_metrics.cpp
-└── docs/
-    ├── architecture.md
-    └── dataset_notes.md
+│   ├── auth/
+│   └── gui/
+├── ml/                     # XGBoost training and CSV tools (C++), data cleaning (Python), ml/README.md
+├── data/                   # train.csv.gz, VALIDATE.csv.gz
+├── resources/              # Qt resources: theme.qss, logo.svg
+├── tests/auth/             # test_auth.cpp (ctest)
+├── web/                    # project website
+└── docs/                   # architecture.md, frontend.md
 ```
 
-Do not create every file on Day 1. Add files as the corresponding modules are implemented.
+Add folders such as `src/data/` and `tests/data/` when the CSV reader and flow processor are written.
 
 ## 6. C++ concepts to learn in context
 
@@ -239,27 +225,17 @@ Do not create every file on Day 1. Add files as the corresponding modules are im
 | CMake | Multi-file cross-platform builds |
 | Qt signals/slots | Responding to user interaction |
 
-Start with structs and free functions. A `GradientBoostingModel` struct with free functions (`trainGradientBoosting`, `predictScore`) is enough; a class is reasonable later. Advanced inheritance and template metaprogramming are unnecessary.
+Start with structs and free functions; wrap the XGBoost handles (`DMatrixHandle`, `BoosterHandle`) in small RAII helpers so they are always freed. Advanced inheritance and template metaprogramming are unnecessary.
 
-## 7. Gradient boosting implementation outline
+## 7. Model: XGBoost gradient boosting
 
-The interface is in `include/ml/GradientBoosting.h`. Represent each example as a `FeatureVector` plus a label `y` (1 = ATTACK, 0 = BENIGN).
+The ML team trains gradient-boosted decision trees with the **XGBoost C API** (`ml/model_loader.cpp`),
+as a multi-class model (`objective = multi:softprob`, `tree_method = hist`). For each flow it returns one
+probability per class; the predicted class is the one with the highest probability. Details, settings
+and the evaluation plan are in [`ml/README.md`](../ml/README.md).
 
-Training (binary log-loss):
-
-1. **Start:** `F(x) = baseScore = log(p / (1 - p))`, where `p` is the share of ATTACK rows in the training data.
-2. **For each round m = 1 … treeCount:**
-   1. For every row, `prob = sigmoid(F(x))` and the residual `r = y - prob` (the negative gradient).
-   2. Fit a small regression tree (depth ≤ `maxDepth`) to the residuals. For each node, try every feature and candidate split value; keep the split with the largest drop in squared error, and stop when a side would have fewer than `minSamplesLeaf` rows.
-   3. Set each leaf's value with a Newton step: `sum(r) / sum(prob × (1 - prob))` over the rows in that leaf.
-   4. Update `F(x) += learningRate × tree(x)` for every row. Record each split's gain against its feature for importance.
-3. **Score:** `attackScore = sigmoid(F(x))`, with `sigmoid(z) = 1 / (1 + exp(-z))`. Predict ATTACK when `attackScore >= threshold`.
-
-Starting settings: 150 trees, depth 3, learning rate 0.1, `minSamplesLeaf` 20, threshold 0.5. Tune tree count, depth and learning rate on a validation split (or stop early when validation loss stops improving), then report once on the test set.
-
-Speed: trying every value as a split is slow on large files. Sort each feature once, or bucket each feature into about 64 quantile bins and only test bin edges. Start with a manageable sample (for example 20,000 rows) and benchmark.
-
-Feature importance: total split gain per feature divided by the total gain of all splits. Show it in the model overview, and treat it as a hint rather than proof of cause.
+For the GUI this means `Prediction` will carry the predicted class and the per-class probabilities, and
+the class-to-name mapping must be saved with the model so the app can show names such as "DoS".
 
 ## 8. Evaluation design
 
@@ -276,7 +252,7 @@ Feature importance: total split gain per feature divided by the total gain of al
 
 - CSV: valid row, malformed row, missing field, non-finite numeric feature, empty file.
 - Aggregation: repeated same-direction flow, reverse-direction flow, two protocols, isolated endpoint, edge-to-flow references.
-- Gradient boosting: a single split separates a toy dataset perfectly; base score equals the training log-odds; leaf values match a hand-worked example; training loss falls each round; same seed gives identical trees; `minSamplesLeaf` and `maxDepth` are respected; scores stay between 0 and 1.
-- Features: missing and non-finite values handled; constant feature never chosen for a split.
+- Model: trains on a tiny toy dataset; every prediction has one probability per class and they sum to 1; the saved class mapping reloads correctly; validation rows are not also in the training file.
+- Features: missing and non-finite values handled; the same feature order is used for training and prediction.
 - Metrics: known small confusion matrix with hand-checked results.
 - Integration: load a small sample CSV and render a graph with predictions.

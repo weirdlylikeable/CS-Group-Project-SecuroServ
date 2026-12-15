@@ -58,12 +58,20 @@ int main(int argc, char* argv[])
 
     const QStringList args = app.arguments();
 
-    // Accounts file; on first run it gets the demo account (see UserStore.h).
+    // Accounts file (see UserStore.h). An optional demo account comes from environment
+    // variables, never from the source code:
+    //   SECUROSERV_DEMO_EMAIL     e.g. a @giki.edu.pk address
+    //   SECUROSERV_DEMO_PASSWORD  must meet the password rules
+    // It is only added when no accounts exist yet; otherwise use "Create an account".
     auth::UserStore store;
     if (!store.load()) {
         qWarning("Could not read %s", qPrintable(store.filePath()));
     }
-    store.seedDemoAccount();
+    const QString demoEmail = qEnvironmentVariable("SECUROSERV_DEMO_EMAIL");
+    const QString demoPassword = qEnvironmentVariable("SECUROSERV_DEMO_PASSWORD");
+    if (!demoEmail.isEmpty() && !demoPassword.isEmpty() && !store.seedDemoAccount(demoEmail, demoPassword) &&
+        store.count() == 0)
+        qWarning("Demo account not created: check SECUROSERV_DEMO_EMAIL and SECUROSERV_DEMO_PASSWORD meet the rules");
 
     const int loginShot = args.indexOf("--login-screenshot");
     if (loginShot >= 0 && loginShot + 1 < args.size()) {

@@ -42,11 +42,10 @@ set(GUI_SOURCES
     resources/resources.qrc
 )
 
-# ---- Data + ML modules -------------------------------------------------
-# Add these when they have code (empty files are skipped for now):
-#   src/data/CsvReader.cpp  src/data/DataValidator.cpp  src/data/FlowProcessor.cpp
-#   src/ml/FeatureExtractor.cpp  src/ml/GradientBoosting.cpp  src/ml/ModelEvaluator.cpp
-#   (src/ml/FeatureScaler.cpp is optional: tree models don't need scaled features)
+# ---- Data modules --------------------------------------------------------
+# When the CSV reader and flow processor are written, add their sources to GUI_SOURCES above
+# (for example src/data/CsvReader.cpp, src/data/FlowProcessor.cpp).
+# The ML engine is XGBoost in ml/; see the SECUROSERV_BUILD_ML_TOOLS option below.
 
 # WIN32 = no console window on Windows (remove it to see std::cout while debugging)
 add_executable(SecuroServ WIN32 ${GUI_SOURCES})
@@ -60,6 +59,30 @@ foreach(target SecuroServ securoserv_auth)
         target_compile_options(${target} PRIVATE -Wall -Wextra)
     endif()
 endforeach()
+
+# ---- ML tools (from the REHMAN branch) ---------------------------------
+# Separate command-line programs, each with its own main(). Off by default so the
+# desktop app builds without XGBoost installed. Turn on with:
+#   cmake -S . -B build -DSECUROSERV_BUILD_ML_TOOLS=ON
+# ml_train needs the XGBoost C library (Ubuntu: libxgboost-dev; Windows: vcpkg install xgboost).
+option(SECUROSERV_BUILD_ML_TOOLS "Build the ml/ command-line tools" OFF)
+if(SECUROSERV_BUILD_ML_TOOLS)
+    add_executable(ml_csvparser ml/csvparser.cpp)
+    add_executable(ml_csvaggregator ml/csvaggregator.cpp)
+    target_include_directories(ml_csvparser PRIVATE ml)
+    target_include_directories(ml_csvaggregator PRIVATE ml)
+    # Look for the header and library directly (some packaged XGBoost CMake configs are broken).
+    # If XGBoost is somewhere unusual, add -DCMAKE_PREFIX_PATH=<its install folder>.
+    find_path(XGBOOST_INCLUDE_DIR xgboost/c_api.h)
+    find_library(XGBOOST_LIBRARY NAMES xgboost)
+    if(XGBOOST_INCLUDE_DIR AND XGBOOST_LIBRARY)
+        add_executable(ml_train ml/model_loader.cpp)
+        target_include_directories(ml_train PRIVATE ml ${XGBOOST_INCLUDE_DIR})
+        target_link_libraries(ml_train PRIVATE ${XGBOOST_LIBRARY})
+    else()
+        message(WARNING "XGBoost not found: ml_train (ml/model_loader.cpp) will not be built")
+    endif()
+endif()
 
 # ---- Tests -------------------------------------------------------------
 # Run all with:  ctest --test-dir build --output-on-failure
