@@ -4,9 +4,8 @@
 #include <sstream>
 #include <string>
 #include <regex>
-#include "/home/abdul/netcanvas.project/CS-Group-Project-SecuroServ/src/csvaggregator.h"
+#include "common/csvaggregator.hpp"
 using namespace std;
-vector <vector<int>> culminat(vector <vector<string>>& x,vector <vector<int>>& a);
 
 // vector <vector<string>> forwardpass(std::ifstream& n);
 // std::vector<int> totalpairs(vector <vector<string>>& x);

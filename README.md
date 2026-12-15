@@ -169,19 +169,16 @@ This is a suggested organization; adapt it to the source files that exist in the
 ```text
 project-root/
 ├── README.md
-├── assets/
-│   ├── system-architecture.svg
-│   ├── multiclass-prediction.svg
-│   └── evaluation-metrics.svg
-├── data/                   # local datasets; normally excluded from Git
-├── include/                # shared C++ declarations
-├── src/
-│   ├── training/            # XGBoost training code
-│   ├── inference/           # Booster loading and prediction
-│   ├── evaluation/          # confusion matrix and metric calculations
-│   └── ui_adapter/          # interface between UI and C++ inference
-├── models/                 # generated model files; normally excluded from Git
-└── tests/                  # preprocessing, prediction, and metric tests
+├── Data/                    # committed compressed training/validation datasets
+└── ml/
+    ├── common/               # shared C++ function declarations
+    │   ├── csvaggregator.hpp
+    │   ├── csvparser.hpp
+    │   └── model_loader.hpp
+    ├── csvaggregator.cpp
+    ├── csvparser.cpp
+    ├── datacleaning.py
+    └── model_loader.cpp
 ```
 
 ## Build and run

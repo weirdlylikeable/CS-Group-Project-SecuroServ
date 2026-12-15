@@ -6,7 +6,8 @@
 #include <cmath>
 using namespace std;
 #include <xgboost/c_api.h>
-vector<vector<float>> datahold(std::ifstream &x,std::string n);
+#include "common/model_loader.hpp"
+
 int main(){
 // std::ifstream notes("/home/abdul/xgboost-c-api-training/Data/Training/Wednesday-workingHours.pcap_ISCX_numeric.before_remove_46_47.csv");
 // std::ifstream notes1("/home/abdul/xgboost-c-api-training/train.csv");

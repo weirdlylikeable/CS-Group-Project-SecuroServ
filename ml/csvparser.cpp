@@ -6,7 +6,7 @@ using namespace std;
 #include <string>
 #include <typeinfo>
 // #include "/home/abdul/netcanvas.project/common/csvparser.h"
-void forwardpass(std::ifstream& n);
+#include "common/csvparser.hpp"
 
 int main(){
     std::ifstream notes("/home/abdul/netcanvas.project/GeneratedLabelledFlows/TrafficLabelling /Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX.csv");
