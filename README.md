@@ -12,6 +12,9 @@
 
 ---
 
+> **Machine-learning engine:** the XGBoost-based multi-class model (C++ with the XGBoost C API),
+> its data tools and training notes are in [`ml/`](ml/README.md). Datasets are in `data/`.
+
 ## 1. The idea in one paragraph
 
 SecuroServ reads precomputed network-flow CSV data, identifies unique IP endpoints, aggregates communication relationships between endpoints, and displays the resulting topology in an interactive desktop interface. A C++ machine-learning component classifies individual flows as **BENIGN** or **ATTACK** using labelled examples. The graph then highlights connections containing flows flagged by the classifier, while preserving access to the underlying individual records. NetCanvas is an educational investigation prototype, not a production intrusion-detection system and not proof that a host is compromised.
