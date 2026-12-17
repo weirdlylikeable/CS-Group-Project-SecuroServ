@@ -1,6 +1,7 @@
 #include "gui/DemoData.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <map>
 #include <random>
@@ -149,7 +150,8 @@ std::vector<Prediction> makePredictions(const std::vector<FlowRecord>& flows)
         // 2. Probabilities: confident when right, unsure when wrong; the true class comes second.
         Prediction p;
         p.flowId = f.id;
-        const double top = chosen == truth ? between(0.72, 0.995) : between(0.44, 0.74);
+        // Right answers are usually very sure, wrong ones less so, but the two overlap.
+        const double top = chosen == truth ? 0.995 - std::pow(unit(rng), 2.5) * 0.5 : between(0.44, 0.94);
         int second = truth;
         if (second == chosen)
             do second = int(between(0, attack::kClassCount)) % attack::kClassCount; while (second == chosen);

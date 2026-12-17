@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SecuroServ Dashboard</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+<style>
+/* VOICE work: an operations console, everything linked
+   IDEA the wall screen in a security operations centre: click one thing, everything else follows
+   PICTURE live filter chips, a timeline you can drag across, bar lists you can click, a type matrix, the matching flows
+   COLOUR black ground, grey for benign, red for predicted attacks, category colours for attack types
+   TYPE Archivo 800 + Inter
+   LAYOUT filters, figures, timeline full width, three lists, matrix + confidence, then the flow table */
+.filters{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:22px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-height:44px}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 6px 0 12px;border-radius:999px;background:#2a0705;box-shadow:inset 0 0 0 1px var(--red);color:#fff;font-size:14px}
+.chip button{width:28px;height:28px;border-radius:50%;border:0;background:transparent;color:#ff8b7d;font-size:18px;line-height:1;cursor:pointer}
+.chip button:hover{background:#4a0d09;color:#fff}
+.chip a{color:#ff8b7d;font-size:13px}
+.none{color:var(--dim);font-size:14px}
+.dash{display:grid;gap:18px}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.duo{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px;align-items:start}
+.head-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 16px}
+#tfig{min-height:230px;margin-top:10px}
+#tsvg{cursor:crosshair;touch-action:none;user-select:none}
+.rows{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:4px}
+.rows button{width:100%;display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) 4em;gap:10px;align-items:center;min-height:36px;padding:4px 8px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--ink);font-size:14px;text-align:left;cursor:pointer}
+.rows button:hover{background:#1b1b1f}
+.rows button[aria-pressed=true]{background:#22100f;border-color:var(--hot)}
+.rows.dim button[aria-pressed=false]{opacity:.45}
+.rows .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rows .v{text-align:right;font-variant-numeric:tabular-nums;color:#d4d4d8}
+.rows .bar{height:12px}
+.cmx{display:grid;gap:4px;margin-top:12px;font-size:13px}
+.cmx .h{color:var(--mute);font-size:12px;text-align:center;align-self:end;padding:2px;line-height:1.2;hyphens:manual;overflow-wrap:break-word}
+.cmx .rh{color:#d4d4d8;font-size:13px;text-align:right;align-self:center;padding-right:6px;line-height:1.2}
+.cmx button{min-height:38px;border-radius:7px;border:1px solid transparent;background:#16161a;color:var(--dim);font:600 14px Inter,sans-serif;font-variant-numeric:tabular-nums;cursor:pointer;padding:0}
+.cmx button.right{color:#0b0b0c}
+.cmx button.wrong,.cmx button.diag{color:#fff}
+.cmx button:hover{border-color:#d4d4d8}
+.cmx button[aria-pressed=true]{border:2px solid var(--hot)}
+.cmx .rc{color:#d4d4d8;font-size:13px;text-align:center;align-self:center;font-variant-numeric:tabular-nums}
+td.pa{color:var(--hot);font-weight:600}
+.more{margin-top:14px}
+@media (max-width:1100px){.trio{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.duo{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:720px){.trio{grid-template-columns:minmax(0,1fr)}}
+</style>
+<link rel="stylesheet" href="transitions.css">
+<script src="transitions.js"></script>
+</head>
+<body>
+<header class="site"><div class="top"><a class="brand" href="index.html"><img src="logo.svg" alt="">SecuroServ</a><div class="topnav" id="topnav"></div></div></header>
+
+<main>
+<section class="band intro">
+  <div class="wrap">
+    <h1>Dashboard</h1>
+    <p class="lead" id="finding">The whole capture week on one screen. Click any bar, cell or time range and every other view follows.</p>
+    <div class="filters">
+      <span class="ctl-label" id="dayLabel">Day</span>
+      <div class="seg" id="days" role="group" aria-labelledby="dayLabel"></div>
+      <div class="chips" id="chips" aria-live="polite"></div>
+    </div>
+    <div class="stats" id="stats"></div>
+    <p class="sample">Sample data: generated flows laid out like CIC-IDS2017, with simulated predictions from a multi-class gradient-boosting model.</p>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap dash">
+    <div class="panel">
+      <div class="head-row"><h2>Flows over time</h2><span class="sub" id="tNote">Click a bar or drag across several to pick a time range · double-click to clear</span></div>
+      <div class="legend"><span><i style="background:#e10600"></i>Predicted attack</span><span><i style="background:#4a4a52"></i>Predicted benign</span></div>
+      <div class="fig" id="tfig"><svg id="tsvg" role="img" aria-label="Stacked bar chart of flows over time; drag to pick a time range"></svg></div>
+    </div>
+
+    <div class="trio">
+      <div class="panel"><h2>Predicted type</h2><p class="sub">What the model called each flow.</p><ul class="rows" id="pred"></ul></div>
+      <div class="panel"><h2>Protocol</h2><p class="sub">Red part = predicted attacks.</p><ul class="rows" id="proto"></ul><p class="sub" style="margin-top:14px"><a href="connections.html" id="connLink">See connections by protocol →</a></p></div>
+      <div class="panel"><h2>Busiest devices</h2><p class="sub">Flows sent or received. Click to filter.</p><ul class="rows" id="dev"></ul></div>
+    </div>
+
+    <div class="duo">
+      <div class="panel"><div class="head-row"><h2>Labelled vs predicted</h2><span class="sub">Click a cell to filter</span></div>
+        <p class="sub">Rows are the dataset's labels, columns the model's answers, by kind of attack. Diagonal = right.</p>
+        <div class="cmx" id="cm"></div></div>
+      <div class="panel"><h2>How sure was the model?</h2><p class="sub">Probability it gave its chosen class. Red part = wrong answers.</p><ul class="rows" id="conf"></ul>
+        <p class="note" id="confNote"></p></div>
+    </div>
+
+    <div class="panel">
+      <div class="head-row"><h2 id="tblTitle">Matching flows</h2><span class="sub" id="tblCount"></span></div>
+      <div class="scroll"><table id="tbl"><thead><tr><th>When</th><th>From</th><th>To</th><th>Protocol</th><th>Service</th><th>Dataset label</th><th>Predicted</th><th class="num">Confidence</th><th class="num">P(attack)</th></tr></thead><tbody></tbody></table></div>
+      <button type="button" class="btn ghost more" id="more" hidden>Show 25 more</button>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="foot" id="sitefoot"></footer>
+
+<script src="site.js"></script>
+<script src="data.js"></script>
+<script>
+{
+const S=window.SS,esc=S.esc,fmt=S.fmt,F=S.flows;
+const daysEl=document.getElementById('days');
+daysEl.innerHTML=`<button type="button" data-d="-1">Week</button>`+S.days.map((d,i)=>`<button type="button" data-d="${i}">${d.short}</button>`).join('');
+
+// One filter state for the whole page. Each view is drawn with its own part left out.
+const Q={day:-1,range:null,pred:null,proto:null,ip:null,cell:null,conf:null};
+const abs=f=>f.day*1440+f.t;                       // minutes since Monday 00:00
+const grp=l=>l==='BENIGN'?'benign':S.labelCat[l];
+const G=[{key:'benign',name:'Benign'}].concat(Object.keys(S.cats).map(k=>({key:k,name:S.cats[k].name.replace(' / TCP flooding','')})));
+// Column headers: short, with soft hyphens so long names break cleanly
+const COL={benign:'Benign',dos:'DoS',scan:'Port scan',brute:'Brute force',web:'Web attack',bot:'Botnet',infil:'Infil&shy;tration',heart:'Heart&shy;bleed'};
+const CONF=[{key:'high',name:'90% or more',lo:.9,hi:1.01},{key:'mid',name:'60–90%',lo:.6,hi:.9},{key:'low',name:'Under 60%',lo:0,hi:.6}];
+const colorOf=l=>l==='BENIGN'?'#6b6b74':S.cats[S.labelCat[l]].color;
+
+function pass(f,skip){
+  if(Q.day>=0&&f.day!==Q.day)return false;
+  if(skip!=='range'&&Q.range&&(abs(f)<Q.range[0]||abs(f)>=Q.range[1]))return false;
+  if(skip!=='pred'&&Q.pred&&f.predLabel!==Q.pred)return false;
+  if(skip!=='proto'&&Q.proto&&f.proto!==Q.proto)return false;
+  if(skip!=='ip'&&Q.ip&&f.src!==Q.ip&&f.dst!==Q.ip)return false;
+  if(skip!=='cell'&&Q.cell&&(grp(f.label)!==Q.cell.a||grp(f.predLabel)!==Q.cell.p))return false;
+  if(skip!=='conf'&&Q.conf){const c=CONF.find(c=>c.key===Q.conf);if(f.conf<c.lo||f.conf>=c.hi)return false}
+  return true;
+}
+const sel=skip=>F.filter(f=>pass(f,skip));
+const when=m=>`${S.days[Math.floor(m/1440)].short} ${S.clock(m%1440)}`;
+
+// ---- Timeline bins: an hour per bar for the week, 10 minutes for one day ----
+function bins(){
+  const out=[];
+  if(Q.day<0){S.days.forEach((d,di)=>{for(let h=S.start;h<S.end;h+=60)out.push({from:di*1440+h,to:di*1440+h+60,b:0,a:0,day:di})})}
+  else for(let m=S.start;m<S.end;m+=10)out.push({from:Q.day*1440+m,to:Q.day*1440+m+10,b:0,a:0,day:Q.day});
+  return out;
+}
+const svg=document.getElementById('tsvg');
+let TB=[],drag=null;
+function drawTimeline(){
+  TB=bins();const step=TB[0].to-TB[0].from;
+  sel('range').forEach(f=>{const i=TB.findIndex(b=>abs(f)>=b.from&&abs(f)<b.to);if(i>=0)TB[i][f.pred?'a':'b']++});
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+  const m={l:44,r:8,t:10,b:Q.day<0?40:28},iw=W-m.l-m.r,ih=H-m.t-m.b,bw=iw/TB.length,gap=bw>6?2:1;
+  const max=Math.max(1,...TB.map(b=>b.a+b.b)),Y=v=>m.t+ih-v/max*ih;
+  let lo=-1,hi=-1;
+  if(drag){lo=Math.min(drag.s,drag.e);hi=Math.max(drag.s,drag.e)}
+  else if(Q.range)TB.forEach((b,i)=>{if(b.to>Q.range[0]&&b.from<Q.range[1]){if(lo<0)lo=i;hi=i}});
+  let s='';
+  [0,.5,1].forEach(k=>{const y=Y(max*k);s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y}" y2="${y}" stroke="${k?'#1d1d21':'#a3a3aa'}"/><text x="${m.l-6}" y="${y+4}" fill="#8a8a92" font-size="12" text-anchor="end">${fmt(max*k)}</text>`});
+  TB.forEach((b,i)=>{const x=m.l+i*bw+gap/2,w=Math.max(1,bw-gap),on=lo<0||(i>=lo&&i<=hi),op=on?1:.3;
+    if(b.a)s+=`<rect x="${x.toFixed(1)}" y="${Y(b.a).toFixed(1)}" width="${w.toFixed(1)}" height="${(Y(0)-Y(b.a)).toFixed(1)}" fill="#e10600" opacity="${op}"/>`;
+    if(b.b)s+=`<rect x="${x.toFixed(1)}" y="${Y(b.a+b.b).toFixed(1)}" width="${w.toFixed(1)}" height="${(Y(b.a)-Y(b.a+b.b)).toFixed(1)}" fill="#4a4a52" opacity="${op}"/>`;
+    s+=`<rect x="${(m.l+i*bw).toFixed(1)}" y="${m.t}" width="${bw.toFixed(1)}" height="${ih}" fill="transparent"><title>${when(b.from)}–${S.clock(b.to%1440)}: ${fmt(b.a+b.b)} flows, ${fmt(b.a)} predicted attack</title></rect>`;
+  });
+  if(lo>=0)s+=`<rect x="${(m.l+lo*bw).toFixed(1)}" y="${m.t-4}" width="${((hi-lo+1)*bw).toFixed(1)}" height="${ih+4}" fill="rgba(225,6,0,.08)" stroke="#ff3b2f" stroke-dasharray="5 4" pointer-events="none"/>`;
+  // axis labels
+  if(Q.day<0){S.days.forEach((d,di)=>{const i0=di*(TB.length/5),x=m.l+i0*bw;
+      if(di)s+=`<line x1="${x}" x2="${x}" y1="${m.t}" y2="${H-m.b+14}" stroke="#2e2e33"/>`;
+      s+=`<text x="${(x+bw*TB.length/10).toFixed(1)}" y="${H-10}" fill="#d4d4d8" font-size="13" font-weight="600" text-anchor="middle">${W<640?d.short:d.name}</text>`;
+      s+=`<text x="${(x+3).toFixed(1)}" y="${H-m.b+14}" fill="#8a8a92" font-size="11">${S.clock(S.start)}</text>`})}
+  else{for(let i=0;i<=TB.length;i+=W<640?12:6){const x=m.l+i*bw;s+=`<text x="${x.toFixed(1)}" y="${H-8}" fill="#a3a3aa" font-size="12" text-anchor="${i===0?'start':i===TB.length?'end':'middle'}">${S.clock(S.start+i*10)}</text>`}}
+  svg.innerHTML=s;
+  svg.dataset.l=m.l;svg.dataset.bw=bw;
+}
+const binAt=e=>{const r=svg.getBoundingClientRect(),x=e.clientX-r.left;return Math.max(0,Math.min(TB.length-1,Math.floor((x-+svg.dataset.l)/+svg.dataset.bw)))};
+svg.addEventListener('pointerdown',e=>{if(e.button!==0)return;svg.setPointerCapture(e.pointerId);drag={s:binAt(e),e:binAt(e)};drawTimeline()});
+svg.addEventListener('pointermove',e=>{if(!drag)return;const i=binAt(e);if(i!==drag.e){drag.e=i;drawTimeline()}});
+svg.addEventListener('pointerup',()=>{if(!drag)return;const lo=Math.min(drag.s,drag.e),hi=Math.max(drag.s,drag.e);drag=null;
+  const r=[TB[lo].from,TB[hi].to];Q.range=Q.range&&Q.range[0]===r[0]&&Q.range[1]===r[1]?null:r;render()});
+svg.addEventListener('pointercancel',()=>{drag=null;drawTimeline()});
+svg.addEventListener('dblclick',()=>{Q.range=null;render()});
+
+// ---- Clickable bar lists ----
+function rows(id,items,selected){
+  const max=Math.max(1,...items.map(x=>x.n));
+  const el=document.getElementById(id);el.classList.toggle('dim',selected!=null);
+  el.innerHTML=items.map(x=>`<li><button type="button" data-k="${esc(x.key)}" aria-pressed="${x.key===selected}" title="${esc(x.tip||'')}"><span class="nm">${esc(x.name)}</span><span class="bar">${x.a!=null?`<i style="width:${(x.a/max*100).toFixed(1)}%;background:#e10600"></i><i style="width:${((x.n-x.a)/max*100).toFixed(1)}%;background:#5a5a62"></i>`:`<i style="width:${(x.n/max*100).toFixed(1)}%;background:${x.color}"></i>`}</span><span class="v">${fmt(x.n)}</span></button></li>`).join('')||'<li class="none">No flows match.</li>';
+}
+const count=(list,key)=>{const o={};list.forEach(f=>{const k=key(f);o[k]=o[k]||{n:0,a:0};o[k].n++;if(f.pred)o[k].a++});return o};
+
+function lists(){
+  const p=count(sel('pred'),f=>f.predLabel);
+  const pi=Object.entries(p).sort((a,b)=>b[1].n-a[1].n).slice(0,9);
+  if(Q.pred&&!pi.find(x=>x[0]===Q.pred))pi.push([Q.pred,p[Q.pred]||{n:0}]);
+  rows('pred',pi.map(([k,v])=>({key:k,name:S.short(k),n:v.n,color:colorOf(k),tip:`${k}: ${fmt(v.n)} flows`})),Q.pred);
+  const pr=count(sel('proto'),f=>f.proto);
+  rows('proto',['TCP','UDP','ICMP'].map(k=>({key:k,name:k,n:(pr[k]||{n:0}).n,a:(pr[k]||{a:0}).a,tip:`${k}: ${fmt((pr[k]||{n:0}).n)} flows`})),Q.proto);
+  const d={};sel('ip').forEach(f=>[f.src,f.dst].forEach(ip=>{d[ip]=d[ip]||{n:0,a:0};d[ip].n++;if(f.pred)d[ip].a++}));
+  const di=Object.entries(d).sort((a,b)=>b[1].n-a[1].n).slice(0,7);
+  if(Q.ip&&!di.find(x=>x[0]===Q.ip))di.push([Q.ip,d[Q.ip]||{n:0,a:0}]);
+  rows('dev',di.map(([k,v])=>({key:k,name:k,n:v.n,a:v.a,tip:`${k} · ${S.label(k)}`})),Q.ip);
+  const c=sel('conf');
+  rows('conf',CONF.map(b=>{const n=c.filter(f=>f.conf>=b.lo&&f.conf<b.hi);return {key:b.key,name:b.name,n:n.length,a:n.filter(f=>f.predLabel!==f.label).length,tip:`${fmt(n.length)} flows, ${fmt(n.filter(f=>f.predLabel!==f.label).length)} wrong`}}),Q.conf);
+  const unsure=c.filter(f=>f.conf<.6),unsureWrong=unsure.filter(f=>f.predLabel!==f.label).length,sure=c.filter(f=>f.conf>=.9),sureWrong=sure.filter(f=>f.predLabel!==f.label).length;
+  document.getElementById('confNote').textContent=c.length?`${S.pct(unsure.length?unsureWrong/unsure.length:0)} of answers under 60% are wrong, against ${S.pct(sure.length?sureWrong/sure.length:0,1)} of answers at 90% or more. Unsure flows are the ones worth a second look.`:'No flows match.';
+}
+
+function matrix(){
+  const M={};G.forEach(a=>{M[a.key]={};G.forEach(p=>M[a.key][p.key]=0)});
+  sel('cell').forEach(f=>{M[grp(f.label)][grp(f.predLabel)]++});
+  const el=document.getElementById('cm');
+  el.style.gridTemplateColumns=`minmax(5.5em,auto) repeat(${G.length},minmax(0,1fr)) 3.4em`;
+  let h=`<span></span>`+G.map(g=>`<span class="h" title="${esc(g.name)}">${COL[g.key]||esc(g.name)}</span>`).join('')+`<span class="h">Right</span>`;
+  G.forEach(a=>{const row=G.reduce((s,p)=>s+M[a.key][p.key],0);h+=`<span class="rh">${esc(a.name)}</span>`;
+    G.forEach(p=>{const v=M[a.key][p.key],sh=row?v/row:0,on=!!(Q.cell&&Q.cell.a===a.key&&Q.cell.p===p.key);let bg='#16161a',cls='';
+      if(v&&a.key===p.key){const g=Math.round(70+150*sh);bg=`rgb(${g},${g},${g+6})`;cls=sh>.5?'right':'diag'}
+      else if(v){bg=`rgba(225,6,0,${(.3+.7*Math.min(1,Math.sqrt(sh*2))).toFixed(2)})`;cls='wrong'}
+      h+=`<button type="button" class="${cls}" style="background:${bg}" data-a="${a.key}" data-p="${p.key}" aria-pressed="${on}" aria-label="Labelled ${esc(a.name)}, predicted ${esc(p.name)}: ${v} flows">${v?fmt(v):'·'}</button>`});
+    h+=`<span class="rc">${row?S.pct(M[a.key][a.key]/row):'–'}</span>`});
+  el.innerHTML=h;
+}
+
+// ---- Matching flows ----
+let shown=25;
+function table(list){
+  document.getElementById('tblCount').textContent=`${fmt(list.length)} flow${list.length===1?'':'s'}${list.length>shown?`, first ${fmt(shown)} shown`:''}`;
+  document.querySelector('#tbl tbody').innerHTML=list.slice(0,shown).map(f=>`<tr><td style="white-space:nowrap">${S.days[f.day].short} ${S.clock(f.t)}</td><td>${esc(f.src)}</td><td>${esc(f.dst)}</td><td>${esc(f.proto)}</td><td>${esc(S.service(f.dport))}</td><td>${esc(f.label)}</td><td class="${f.pred?'pa':''}">${esc(f.predLabel)}${f.predLabel!==f.label?' <span class="sub">(wrong)</span>':''}</td><td class="num">${S.pct(f.conf)}</td><td class="num">${S.pct(f.score)}</td></tr>`).join('')||'<tr><td colspan="9" class="none">No flows match these filters.</td></tr>';
+  document.getElementById('more').hidden=list.length<=shown;
+}
+
+// ---- Filter chips ----
+function chips(){
+  const c=[];
+  if(Q.range)c.push(['range',`${when(Q.range[0])}–${S.clock(Q.range[1]%1440)}`]);
+  if(Q.pred)c.push(['pred',`Predicted ${S.short(Q.pred)}`]);
+  if(Q.proto)c.push(['proto',Q.proto]);
+  if(Q.ip)c.push(['ip',`${Q.ip} <a href="connections.html?ip=${encodeURIComponent(Q.ip)}">map</a>`]);
+  if(Q.cell)c.push(['cell',`Labelled ${G.find(g=>g.key===Q.cell.a).name}, predicted ${G.find(g=>g.key===Q.cell.p).name}`]);
+  if(Q.conf)c.push(['conf',CONF.find(x=>x.key===Q.conf).name]);
+  document.getElementById('chips').innerHTML=c.length?c.map(([k,t])=>`<span class="chip">${t}<button type="button" data-x="${k}" aria-label="Remove this filter">×</button></span>`).join('')+(c.length>1?`<button type="button" class="btn ghost" data-x="all">Clear all</button>`:''):'<span class="none">No filters yet: click a bar, a matrix cell or drag across the timeline.</span>';
+}
+document.getElementById('chips').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if(!b)return;if(b.dataset.x==='all')Object.assign(Q,{range:null,pred:null,proto:null,ip:null,cell:null,conf:null});else Q[b.dataset.x]=null;render()});
+
+function render(){
+  [...daysEl.children].forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.d===Q.day)));
+  const all=sel(null),atk=all.filter(f=>f.pred),right=all.filter(f=>f.predLabel===f.label).length,fa=all.filter(f=>f.label==='BENIGN'&&f.pred).length;
+  const conf=all.length?all.reduce((s,f)=>s+f.conf,0)/all.length:0;
+  document.getElementById('stats').innerHTML=[[fmt(all.length),'Flows shown'],[fmt(atk.length),'Predicted attacks',atk.length>0],[all.length?S.pct(right/all.length,1):'–','Right class'],[fmt(fa),'False alarms'],[all.length?S.pct(conf):'–','Average confidence']].map(([v,l,a])=>`<div class="stat${a?' alert':''}"><b>${v}</b><span>${l}</span></div>`).join('');
+  const top=Object.entries(count(atk,f=>f.predLabel)).sort((a,b)=>b[1].n-a[1].n)[0];
+  document.getElementById('finding').textContent=all.length?`${fmt(all.length)} flows ${Q.day<0?'over the capture week':'on '+S.days[Q.day].name}${top?`; ${fmt(atk.length)} predicted as attacks, most often ${S.short(top[0])} (${fmt(top[1].n)})`:'; none predicted as an attack'}. Click any bar, cell or time range and every other view follows.`:'No flows match these filters.';
+  document.getElementById('connLink').href=Q.proto?`connections.html?proto=${Q.proto}`:'connections.html';
+  shown=25;chips();drawTimeline();lists();matrix();table(all);
+}
+['pred','proto','dev','conf'].forEach(id=>document.getElementById(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  const key={pred:'pred',proto:'proto',dev:'ip',conf:'conf'}[id];Q[key]=Q[key]===b.dataset.k?null:b.dataset.k;render()}));
+document.getElementById('cm').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const same=Q.cell&&Q.cell.a===b.dataset.a&&Q.cell.p===b.dataset.p;Q.cell=same?null:{a:b.dataset.a,p:b.dataset.p};render()});
+daysEl.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;Q.day=+b.dataset.d;Q.range=null;render()});
+document.getElementById('more').addEventListener('click',()=>{shown+=25;table(sel(null))});
+const ro=new ResizeObserver(drawTimeline);ro.observe(svg);
+render();
+}
+</script>
+</body>
+</html>

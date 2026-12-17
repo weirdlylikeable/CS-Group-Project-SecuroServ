@@ -4,6 +4,7 @@
    On narrow screens the feature buttons fold into a "Features" menu. */
 (function () {
   var PAGES = [
+    ['dashboard.html', 'Dashboard'],
     ['traffic.html', 'Traffic'],
     ['connections.html', 'Connections'],
     ['intrusions.html', 'Intrusion types'],

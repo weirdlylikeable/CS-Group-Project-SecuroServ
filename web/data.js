@@ -1,7 +1,17 @@
 /* SecuroServ — sample data shared by the feature pages.
    About 3,400 made-up flows over one capture week (Mon 3 – Fri 7 July 2017), laid out like
    CIC-IDS2017: the same victim network, attacker addresses and attack schedule, but every
-   flow here is generated. Attack scores imitate a gradient-boosting model (threshold 0.50).
+   flow here is generated. Predictions imitate a multi-class gradient-boosting model: for every
+   flow it gives one probability per class and the highest one wins (XGBoost multi:softprob).
+   The simulated model knows every label in this sample; the team's trained model (ml/) currently
+   knows the six Wednesday classes listed in REAL_CLASSES.
+   Each flow has:
+     pred       true if the predicted class is an attack (kept for the older pages)
+     predLabel  predicted class, e.g. 'DoS Hulk' or 'BENIGN'
+     conf       probability of the predicted class (0-1)
+     probs      top three [class, probability] pairs, highest first
+     score      P(attack) = 1 - P(BENIGN)
+     proto      'TCP', 'UDP' or 'ICMP'
    Same output on every load (seeded random numbers). Replace with real CSV output later. */
 window.SS = (function () {
   var seed = 20170703;
@@ -31,6 +41,7 @@ window.SS = (function () {
     { ip: '192.168.10.15', role: 'Workstation', os: 'Windows 10', zone: 'internal' },
     { ip: '192.168.10.19', role: 'Workstation', os: 'Ubuntu 14.04', zone: 'internal' },
     { ip: '192.168.10.25', role: 'Workstation', os: 'macOS', zone: 'internal' },
+    { ip: '192.168.10.1', role: 'Gateway and firewall', os: '', zone: 'internal' },
     { ip: '8.8.8.8', role: 'Public DNS', os: '', zone: 'external' },
     { ip: '23.15.4.24', role: 'Content delivery network', os: '', zone: 'external' },
     { ip: '72.21.91.29', role: 'Cloud service', os: '', zone: 'external' },
@@ -63,7 +74,19 @@ window.SS = (function () {
   var LABEL_CAT = {};
   Object.keys(CATS).forEach(function (k) { CATS[k].labels.forEach(function (l) { LABEL_CAT[l] = k; }); });
 
-  // How well the (simulated) model catches each label
+  // Every class the simulated model can predict, and the six the team's trained model knows today
+  var CLASSES = ['BENIGN'].concat([].concat.apply([], Object.keys(CATS).map(function (k) { return CATS[k].labels; })));
+  var REAL_CLASSES = ['BENIGN', 'DoS Hulk', 'DoS GoldenEye', 'DoS slowloris', 'DoS Slowhttptest', 'Heartbleed'];
+  // Look-alike attacks the model mixes up: [other label, share of caught flows given that label]
+  var MIXUP = {
+    'DoS slowloris': ['DoS Slowhttptest', 0.12], 'DoS Slowhttptest': ['DoS slowloris', 0.14],
+    'DoS Hulk': ['DoS GoldenEye', 0.03], 'DoS GoldenEye': ['DoS Hulk', 0.07], 'DDoS': ['DoS Hulk', 0.02],
+    'Web Attack - Brute Force': ['Web Attack - XSS', 0.22], 'Web Attack - XSS': ['Web Attack - Brute Force', 0.3],
+    'Web Attack - Sql Injection': ['Web Attack - XSS', 0.35], 'FTP-Patator': ['SSH-Patator', 0.01], 'SSH-Patator': ['FTP-Patator', 0.02]
+  };
+  var FALSE_ALARM_AS = ['PortScan', 'DoS Hulk', 'Bot'];
+
+  // How well the (simulated) model catches each label (predicts any attack class)
   var DETECT = {
     'DoS slowloris': .95, 'DoS Slowhttptest': .94, 'DoS Hulk': .99, 'DoS GoldenEye': .97, 'DDoS': .99,
     'PortScan': .98, 'FTP-Patator': .97, 'SSH-Patator': .93, 'Bot': .78,
@@ -79,16 +102,29 @@ window.SS = (function () {
       fwd: fwd, bwd: bwd, bytes: Math.round((fwd + bwd) * bytesPerPkt), dur: Math.round(durMs),
       label: label, cat: label === 'BENIGN' ? null : LABEL_CAT[label]
     };
-    var u = rnd();
+    // 1. Which class does the model pick?
+    var predLabel;
     if (label === 'BENIGN') {
-      f.score = u < 0.015 ? between(0.5, 0.72) : 0.003 + Math.pow(rnd(), 3) * 0.45;
-    } else if (u < DETECT[label]) {
-      f.score = 0.995 - Math.pow(rnd(), 2) * 0.44;
+      predLabel = rnd() < 0.012 ? pick(FALSE_ALARM_AS) : 'BENIGN';
+    } else if (rnd() < DETECT[label]) {
+      predLabel = MIXUP[label] && rnd() < MIXUP[label][1] ? MIXUP[label][0] : label;
     } else {
-      f.score = 0.49 - Math.pow(rnd(), 1.5) * 0.4;
+      predLabel = 'BENIGN';
     }
-    f.score = Math.round(f.score * 1000) / 1000;
-    f.pred = f.score >= 0.5;
+    // 2. Probabilities: sure when right, unsure when wrong; the true class usually comes second.
+    var right = predLabel === label;
+    // Right answers are usually very sure, wrong ones less so, but the two overlap (as in real models).
+    var top = right ? 0.995 - Math.pow(rnd(), 2.5) * 0.5 : between(predLabel === 'BENIGN' ? 0.5 : 0.42, 0.94);
+    if (predLabel === 'BENIGN') top = Math.max(top, 0.505);   // BENIGN only wins with P(attack) below 0.5 here
+    var second = right ? (label === 'BENIGN' ? pick(FALSE_ALARM_AS) : (MIXUP[label] ? MIXUP[label][0] : 'BENIGN')) : label;
+    var rest = 1 - top, p2 = Math.min(rest * between(0.55, 0.9), top - 0.03), p3 = (rest - p2) * between(0.4, 0.8);
+    var third = ['BENIGN', 'PortScan', 'Bot', 'DoS Hulk'].filter(function (c) { return c !== predLabel && c !== second; })[0];
+    f.predLabel = predLabel;
+    f.pred = predLabel !== 'BENIGN';
+    f.conf = Math.round(top * 1000) / 1000;
+    f.probs = [[predLabel, f.conf], [second, Math.round(p2 * 1000) / 1000], [third, Math.round(p3 * 1000) / 1000]];
+    var pBenign = predLabel === 'BENIGN' ? top : second === 'BENIGN' ? p2 : third === 'BENIGN' ? p3 : (rest - p2 - p3) * 0.5;
+    f.score = Math.round((1 - pBenign) * 1000) / 1000;   // P(attack)
     flows.push(f);
   }
   function busyTime() {   // office hours with a lunch dip
@@ -106,6 +142,9 @@ window.SS = (function () {
     for (i = 0; i < 60; i++) add(d, busyTime(), pick(WS), '192.168.10.50', 80, 'TCP', int(5, 25), int(4, 30), between(200, 900), between(50, 4000), 'BENIGN');
     for (i = 0; i < 40; i++) add(d, busyTime(), pick(WS), '192.168.10.51', 445, 'TCP', int(10, 80), int(10, 90), between(400, 1300), between(200, 9000), 'BENIGN');
     for (i = 0; i < 22; i++) add(d, busyTime(), pick(WS), '192.168.10.3', 389, 'TCP', int(4, 12), int(4, 12), between(150, 400), between(20, 600), 'BENIGN');
+    for (i = 0; i < 24; i++) add(d, busyTime(), pick(WS.slice(0, 5)), '192.168.10.1', 0, 'ICMP', int(1, 4), int(1, 4), 84, between(1, 8), 'BENIGN');
+    for (i = 0; i < 10; i++) add(d, busyTime(), pick(WS.slice(2, 6)), '192.168.10.1', 123, 'UDP', 1, 1, 90, between(1, 40), 'BENIGN');
+    for (i = 0; i < 6; i++) add(d, busyTime(), '192.168.10.3', '8.8.8.8', 0, 'ICMP', 1, 1, 84, between(5, 40), 'BENIGN');
     for (i = 0; i < 12; i++) add(d, busyTime(), '192.168.10.50', '23.15.4.24', 443, 'TCP', int(6, 20), int(6, 20), between(400, 1200), between(500, 6000), 'BENIGN');
   }
 
@@ -137,7 +176,7 @@ window.SS = (function () {
   flows.sort(function (a, b) { return a.day - b.day || a.t - b.t; });
   flows.forEach(function (f, i) { f.id = i; });
 
-  var SERVICES = { 21: 'FTP', 22: 'SSH', 53: 'DNS', 80: 'HTTP', 135: 'RPC', 139: 'NetBIOS', 389: 'LDAP', 443: 'HTTPS', 444: 'HTTPS (alt)', 445: 'SMB', 3389: 'Remote desktop', 8080: 'HTTP (alt)' };
+  var SERVICES = { 0: 'ICMP (no port)', 123: 'NTP', 21: 'FTP', 22: 'SSH', 53: 'DNS', 80: 'HTTP', 135: 'RPC', 139: 'NetBIOS', 389: 'LDAP', 443: 'HTTPS', 444: 'HTTPS (alt)', 445: 'SMB', 3389: 'Remote desktop', 8080: 'HTTP (alt)' };
 
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
@@ -148,11 +187,18 @@ window.SS = (function () {
   function service(port) { return SERVICES[port] || (port < 1024 ? 'Port ' + port : 'Port ' + port); }
   function device(ip) { return byIp[ip] || { ip: ip, role: 'Unknown', os: '', zone: 'external' }; }
   function label(ip) { var d = device(ip); return d.role + (d.os ? ' · ' + d.os : ''); }
+  // Short class names for tight spaces
+  function short(l) {
+    return l.replace('Web Attack - ', 'Web ').replace('Sql Injection', 'SQL injection').replace('Brute Force', 'brute force')
+            .replace('-Patator', ' brute force');
+  }
+  function catOf(l) { return l === 'BENIGN' ? null : LABEL_CAT[l]; }
+  var PROTOS = { TCP: { dash: '', note: 'solid' }, UDP: { dash: '7 5', note: 'dashed' }, ICMP: { dash: '1.5 4', note: 'dotted' } };
 
   return {
     days: DAYS, start: START, end: END, devices: DEVICES, cats: CATS, labelCat: LABEL_CAT,
-    flows: flows, threshold: 0.5,
-    model: { name: 'Gradient boosting', trees: 150, depth: 3, learningRate: 0.1 },
-    esc: esc, fmt: fmt, pct: pct, clock: clock, service: service, device: device, label: label
+    flows: flows, classes: CLASSES, realClasses: REAL_CLASSES, protos: PROTOS,
+    model: { name: 'Gradient boosting (XGBoost)', objective: 'multi:softprob', rounds: 10, depth: 4, learningRate: 0.1 },
+    esc: esc, fmt: fmt, pct: pct, clock: clock, service: service, device: device, label: label, short: short, catOf: catOf
   };
 })();
