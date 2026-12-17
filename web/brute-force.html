@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SecuroServ Brute Force and Web Attacks</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+<style>
+/* VOICE work: an analyst's breakdown of five related attacks, direct about blind spots
+   IDEA the incident write-up a security team circulates after a login attack
+   PICTURE attempts per minute for the chosen attack, caught in red, missed in grey
+   COLOUR black ground, red caught, grey missed, white text
+   TYPE Archivo 800 + Inter
+   LAYOUT comparison rows, then the chosen attack: figures, chart, explanation, sample flows */
+.compare{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:6px}
+.compare button{width:100%;display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 5.5em;gap:14px;align-items:center;text-align:left;min-height:52px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.compare button:hover{border-color:#4a4a52}
+.compare button[aria-pressed=true]{border-color:var(--red);background:#1a0807}
+.compare .nm{font-weight:600}
+.compare .nm small{display:block;color:var(--mute);font-weight:400;font-size:13px}
+.compare .pc{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.compare .pc.low{color:var(--hot)}
+.grp{font-size:14px;color:var(--mute);margin:14px 0 2px}
+#afig{min-height:320px;margin-top:8px}
+.explain{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin-top:18px}
+.explain h3{margin-bottom:8px}
+.explain p,.explain li{color:#d4d4d8;font-size:15px}
+.explain ul{margin:0;padding-left:18px;display:grid;gap:6px}
+td.pred-a{color:var(--hot);font-weight:600}
+@media (max-width:760px){.explain{grid-template-columns:minmax(0,1fr)}.compare button{grid-template-columns:minmax(0,1fr) 4.5em}.compare .bar{grid-column:1/-1;grid-row:2}}
+</style>
+<link rel="stylesheet" href="transitions.css">
+<script src="transitions.js"></script>
+</head>
+<body>
+<header class="site"><div class="top"><a class="brand" href="index.html"><img src="logo.svg" alt="">SecuroServ</a><div class="topnav" id="topnav"></div></div></header>
+
+<main>
+<section class="band intro">
+  <div class="wrap">
+    <h1>Brute force and web attacks</h1>
+    <p class="lead" id="finding">Password guessing against FTP and SSH, and attacks on the website itself.</p>
+    <div class="panel" style="margin-top:22px">
+      <h2>How much of each attack the model caught</h2>
+      <p class="sub">Choose one to see it in detail.</p>
+      <div id="compare"></div>
+    </div>
+    <p class="sample">Sample data: generated flows following the CIC-IDS2017 schedule (Tuesday and Thursday, 4 and 6 July 2017).</p>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2 id="aTitle"></h2>
+    <p class="lead" id="aLead"></p>
+    <div class="stats" id="stats"></div>
+    <div class="panel" style="margin-top:18px">
+      <h2 id="chartTitle">Attempts per minute</h2>
+      <div class="legend"><span><i style="background:#e10600"></i>Caught (score ≥ 0.50)</span><span><i style="background:#6b6b74"></i>Missed</span></div>
+      <div class="fig" id="afig"><svg id="asvg" role="img" aria-label="Bar chart of attempts per minute, caught in red and missed in grey"></svg></div>
+    </div>
+    <div class="explain">
+      <div class="panel"><h3>How it shows up in flow data</h3><ul id="signs"></ul></div>
+      <div class="panel"><h3>What the model sees</h3><p id="seen"></p></div>
+    </div>
+    <div class="panel" style="margin-top:18px">
+      <h2>Sample flows</h2>
+      <p class="sub">The first missed attempts, then the highest-scoring ones.</p>
+      <div class="scroll"><table id="flows"><thead><tr><th>Time</th><th>From</th><th>To</th><th class="num">Packets</th><th class="num">Duration</th><th class="num">Score</th><th>Model</th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="foot" id="sitefoot"></footer>
+
+<script src="site.js"></script>
+<script src="data.js"></script>
+<script>
+{
+const S=window.SS,esc=S.esc,fmt=S.fmt;
+const TYPES=[
+  {label:'FTP-Patator',name:'FTP password guessing',group:'Password brute force',
+   signs:['Hundreds of short TCP sessions to port 21 from one outside address','Each session is a handful of packets: connect, send a username and password, get "530 Login incorrect"','A steady rhythm for an hour, far faster than a person types'],
+   seen:'Very regular, very short sessions to one port are easy for the trees to separate from normal file transfers, so almost every attempt scores high.'},
+  {label:'SSH-Patator',name:'SSH password guessing',group:'Password brute force',
+   signs:['Repeated sessions to port 22 from one address','Slightly longer than FTP tries because of the SSH key exchange','Similar packet counts each time, since each session is one failed login'],
+   seen:'SSH sessions are encrypted, so the model works from timing and packet counts alone. Most attempts stand out; a few look like normal short admin logins.'},
+  {label:'Web Attack - Brute Force',name:'Web login brute force',group:'Web attacks',
+   signs:['Many HTTP requests to port 80 on the web server from one address','Each is a normal-sized web request: a login form with a different password','Spread over about 40 minutes'],
+   seen:'To the flow features these look a lot like ordinary browsing, so the model misses more of them. The page content, which would show the failed logins, is not in flow data.'},
+  {label:'Web Attack - XSS',name:'Cross-site scripting (XSS)',group:'Web attacks',
+   signs:['HTTP requests carrying script in form fields or URLs','Normal ports, normal packet sizes','Only a few dozen flows in 20 minutes'],
+   seen:'The harmful part is inside the request text, which flow records do not include. The model catches fewer than half; spotting XSS reliably needs a web application firewall or the server logs.'},
+  {label:'Web Attack - Sql Injection',name:'SQL injection',group:'Web attacks',
+   signs:['A short burst of HTTP requests in about two minutes','Requests try database commands in form fields','Looks like ordinary web traffic by size and timing'],
+   seen:'With so few examples and nothing unusual in sizes or timing, most attempts score below the threshold. This is the model’s weakest attack in the sample.'}
+];
+TYPES.forEach(t=>{t.fl=S.flows.filter(f=>f.label===t.label);t.c=t.fl.filter(f=>f.pred).length;t.n=t.fl.length});
+let cur=0;
+
+// Comparison rows, grouped
+const cmp=document.getElementById('compare');
+cmp.innerHTML=['Password brute force','Web attacks'].map(g=>`<p class="grp">${g}</p><ul class="compare">`+TYPES.map((t,i)=>t.group!==g?'':`<li><button type="button" data-i="${i}" aria-pressed="false"><span class="nm">${esc(t.name)}<small>${fmt(t.n)} attempts · ${S.days[t.fl[0].day].name}</small></span><span class="bar"><i style="width:${(t.c/t.n*100).toFixed(1)}%;background:#e10600"></i></span><span class="pc${t.c/t.n<.6?' low':''}">${S.pct(t.c/t.n)}</span></button></li>`).join('')+'</ul>').join('');
+cmp.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cur=+b.dataset.i;render();document.getElementById('aTitle').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})});
+
+const pw=TYPES.filter(t=>t.group==='Password brute force'),web=TYPES.filter(t=>t.group==='Web attacks');
+const rate=a=>a.reduce((s,t)=>s+t.c,0)/a.reduce((s,t)=>s+t.n,0);
+document.getElementById('finding').textContent=`The model caught ${S.pct(rate(pw))} of password-guessing attempts but only ${S.pct(rate(web))} of web attacks, because the harm in a web attack is inside the request, which flow data does not record.`;
+
+const svg=document.getElementById('asvg');
+let bins=[],from=0;
+function compute(t){
+  const lo=Math.floor(Math.min(...t.fl.map(f=>f.t)))-3,hi=Math.ceil(Math.max(...t.fl.map(f=>f.t)))+3;from=lo;
+  bins=Array.from({length:hi-lo},()=>({c:0,m:0}));
+  t.fl.forEach(f=>{const b=bins[Math.floor(f.t)-lo];if(f.pred)b.c++;else b.m++});
+}
+function draw(){
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H||!bins.length)return;
+  const m={l:40,r:10,t:12,b:28},iw=W-m.l-m.r,ih=H-m.t-m.b,n=bins.length,bw=iw/n,gap=Math.min(2,bw*.25);
+  const max=Math.max(1,...bins.map(b=>b.c+b.m)),step=max<=5?1:max<=12?2:max<=30?5:10,top=Math.ceil(max/step)*step,Y=v=>m.t+ih-v/top*ih;
+  let s='';
+  for(let v=0;v<=top;v+=step)s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v?'#1d1d21':'#a3a3aa'}"/><text x="${m.l-6}" y="${Y(v)+4}" fill="#8a8a92" font-size="12" text-anchor="end">${v}</text>`;
+  bins.forEach((b,i)=>{const x=m.l+i*bw+gap/2,w=Math.max(1,bw-gap);
+    if(b.c)s+=`<rect x="${x.toFixed(1)}" y="${Y(b.c).toFixed(1)}" width="${w.toFixed(1)}" height="${(ih-(Y(b.c)-m.t)).toFixed(1)}" fill="#e10600"/>`;
+    if(b.m)s+=`<rect x="${x.toFixed(1)}" y="${Y(b.c+b.m).toFixed(1)}" width="${w.toFixed(1)}" height="${(Y(b.c)-Y(b.c+b.m)).toFixed(1)}" fill="#6b6b74"/>`});
+  const every=n>60?(W<560?20:10):n>20?(W<560?10:5):(W<560?4:2);
+  for(let i=0;i<=n;i+=every){const x=m.l+i*bw;s+=`<text x="${x}" y="${H-8}" fill="#a3a3aa" font-size="12" text-anchor="${i===0?'start':'middle'}">${S.clock(from+i)}</text>`}
+  svg.innerHTML=s;
+}
+function render(){
+  const t=TYPES[cur],fl=t.fl,d=S.days[fl[0].day];
+  [...cmp.querySelectorAll('button')].forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.i===cur)));
+  const src=[...new Set(fl.map(f=>f.src))],dst=fl[0].dst,port=fl[0].dport;
+  compute(t);
+  const peak=Math.max(...bins.map(b=>b.c+b.m)),avg=fl.reduce((s,f)=>s+f.score,0)/fl.length;
+  document.getElementById('aTitle').textContent=t.name;
+  document.getElementById('aLead').textContent=`${d.name} ${d.date}, ${S.clock(Math.min(...fl.map(f=>f.t)))}–${S.clock(Math.max(...fl.map(f=>f.t)))}: ${src.join(', ')} against ${dst} (${S.device(dst).role.toLowerCase()}) on port ${port}, ${S.service(port)}.`;
+  document.getElementById('stats').innerHTML=[[fmt(t.n),'Attempts (flows)'],[String(peak),'Most in one minute'],[fmt(t.c),'Caught',true],[fmt(t.n-t.c),'Missed'],[avg.toFixed(2),'Average attack score']].map(([v,l,a])=>`<div class="stat${a?' alert':''}"><b>${v}</b><span>${l}</span></div>`).join('');
+  document.getElementById('chartTitle').textContent=`Attempts per minute, ${d.name}`;
+  document.getElementById('signs').innerHTML=t.signs.map(x=>`<li>${esc(x)}</li>`).join('');
+  document.getElementById('seen').textContent=t.seen;
+  const missed=fl.filter(f=>!f.pred).slice(0,4),best=[...fl].filter(f=>f.pred).sort((a,b)=>b.score-a.score).slice(0,8-missed.length);
+  document.querySelector('#flows tbody').innerHTML=[...missed,...best].sort((a,b)=>a.t-b.t).map(f=>`<tr><td style="white-space:nowrap">${S.clock(f.t)}</td><td>${esc(f.src)}:${f.sport}</td><td>${esc(f.dst)}:${f.dport}</td><td class="num">${fmt(f.fwd+f.bwd)}</td><td class="num">${f.dur>=1000?(f.dur/1000).toFixed(1)+' s':f.dur+' ms'}</td><td class="num">${f.score.toFixed(2)}</td><td class="${f.pred?'pred-a':''}">${f.pred?'ATTACK':'Missed'}</td></tr>`).join('');
+  draw();
+}
+const ro=new ResizeObserver(draw);ro.observe(svg);
+render();
+}
+</script>
+</body>
+</html>

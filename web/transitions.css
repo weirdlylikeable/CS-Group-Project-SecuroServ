@@ -1,0 +1,46 @@
+/* SecuroServ — smooth transitions between pages.
+   Browsers with cross-document View Transitions (Chrome and Edge 126+, Safari 18.2+) animate
+   natively: the header stays put, the page slides left or right depending on whether you move
+   forward or back through the feature buttons, and the highlighted button glides across.
+   Other browsers get a short fade from transitions.js. Reduced motion turns it all off. */
+
+@view-transition { navigation: auto; }
+
+/* Pieces that keep their place between pages */
+.top { view-transition-name: site-top; }
+.brand { view-transition-name: site-brand; }
+.fbtn[aria-current=page] { view-transition-name: active-tab; }
+
+::view-transition-group(*) { animation-duration: .42s; animation-timing-function: cubic-bezier(.22,.8,.24,1); }
+::view-transition-old(site-top), ::view-transition-new(site-top) { animation-duration: .2s; }
+::view-transition-group(active-tab) { animation-duration: .45s; }
+
+/* The page itself: out first, then in */
+::view-transition-old(root) { animation: .2s cubic-bezier(.4,0,1,1) both ss-out-up; }
+::view-transition-new(root) { animation: .42s cubic-bezier(.22,.8,.24,1) .14s both ss-in-up; }
+
+/* Direction, set by transitions.js from the order of the pages */
+html:active-view-transition-type(forward)::view-transition-old(root) { animation-name: ss-out-left; }
+html:active-view-transition-type(forward)::view-transition-new(root) { animation-name: ss-in-right; }
+html:active-view-transition-type(back)::view-transition-old(root) { animation-name: ss-out-right; }
+html:active-view-transition-type(back)::view-transition-new(root) { animation-name: ss-in-left; }
+
+@keyframes ss-out-up    { to   { opacity: 0; transform: translateY(-10px); } }
+@keyframes ss-in-up     { from { opacity: 0; transform: translateY(14px); } }
+@keyframes ss-out-left  { to   { opacity: 0; transform: translateX(-48px); } }
+@keyframes ss-in-right  { from { opacity: 0; transform: translateX(56px); } }
+@keyframes ss-out-right { to   { opacity: 0; transform: translateX(48px); } }
+@keyframes ss-in-left   { from { opacity: 0; transform: translateX(-56px); } }
+
+/* Fallback for browsers without cross-document View Transitions */
+html.ss-fallback body { animation: .38s cubic-bezier(.22,.8,.24,1) both ss-in-up; }
+html.ss-leaving body { opacity: 0; transform: translateY(-8px); transition: opacity .2s ease-in, transform .2s ease-in; }
+
+/* Links within a page scroll smoothly */
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  html.ss-fallback body { animation: none; }
+  html.ss-leaving body { transition: none; }
+}

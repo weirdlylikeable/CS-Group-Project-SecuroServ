@@ -13,10 +13,10 @@ FlowRecord collection -------------------------------+
         |                                              |
         v                                              v
 Network flow processor                         ML feature pipeline
-        |                                      clean/select/scale features
+        |                                      clean/select features
         v                                              |
 GraphData (nodes + edges)                              v
-        |                                        C++ KNN classifier
+        |                                   C++ gradient boosting classifier
         |                                              |
         |                                         Predictions
         +----------------------+-----------------------+
@@ -55,13 +55,22 @@ Do not assume every dataset variant contains all these columns. Keep optional fi
 ```cpp
 struct Prediction {
     std::size_t flowId{};
-    bool predictedAttack{};
-    int attackVotes{};
-    int neighbourCount{};
+    bool predictedAttack{};   // attackScore >= ModelInfo::threshold
+    double attackScore{};     // 0..1
+};
+
+struct ModelInfo {            // shown in the GUI's model overview
+    std::string name = "Gradient boosting";
+    int treeCount{};
+    int maxDepth{};
+    double learningRate{};
+    double threshold = 0.5;
+    std::vector<std::pair<std::string, double>> featureImportance;   // most important first
+    bool simulated = false;
 };
 ```
 
-Do not store a neighbour vote proportion as a calibrated probability. If 4 of 5 neighbours vote ATTACK, call it a 4/5 vote, not an 80% probability of an attack.
+`attackScore` is `sigmoid(baseScore + learningRate × sum of tree outputs)`. Call it an attack score, not a guaranteed probability: boosted trees are only roughly calibrated unless calibration is added and checked. Choose the threshold on validation data, never on the test set.
 
 ```cpp
 struct NodeData {
@@ -124,12 +133,13 @@ A naïve `getline` plus split-on-comma parser may fail on quoted CSV fields. Eit
 ### C. ML preprocessing and classifier
 
 - Select a small number of numerical features initially.
-- Exclude IP addresses, row IDs, flow IDs, timestamps and labels from distance features.
+- Exclude IP addresses, row IDs, flow IDs, timestamps and labels from model features.
 - Consider excluding destination port in the first model or explicitly evaluating it separately; it may create shortcut learning tied to the dataset's service/attack setup.
 - Handle missing and non-finite values.
-- Fit scaling parameters on training data only.
-- Apply the same parameters to test and future records.
-- Implement KNN distance and voting in C++.
+- Trees split on raw values, so feature scaling is not needed (`FeatureScaler` is optional).
+- Any preprocessing that learns from data (e.g. a fill value for missing data) is fitted on training data only and reused for test and future records.
+- Implement gradient-boosted decision trees in C++ (see section 7).
+- Classes are imbalanced: compare against a majority-class baseline and watch recall on the ATTACK class.
 - Use a simple, reproducible train/test procedure.
 
 Candidate initial features (verify exact headers and value quality):
@@ -174,42 +184,29 @@ Add an interaction only after the static graph works. Clicking an edge should sh
 
 For a 26-day prototype, keep the GUI simple and responsive. Avoid complicated asynchronous architecture unless loading time makes it necessary.
 
-## 5. Suggested folder structure
+## 5. Folder structure
 
 ```text
-NetCanvas/
-├── CMakeLists.txt
+SecuroServ/
+├── CMakeLists.txt          # app, tests, optional ML tools (SECUROSERV_BUILD_ML_TOOLS)
 ├── include/
-│   ├── FlowRecord.h
-│   ├── Prediction.h
-│   ├── GraphData.h
-│   ├── CsvReader.h
-│   ├── FlowProcessor.h
-│   ├── FeatureScaler.h
-│   ├── KnnClassifier.h
-│   ├── ModelEvaluator.h
-│   └── NetworkGraph.h
+│   ├── auth/               # sign-in rules and user store
+│   ├── common/             # FlowRecord.h, Prediction.h, GraphData.h, ModelInfo.h
+│   └── gui/                # Qt widgets
 ├── src/
 │   ├── main.cpp
-│   ├── MainWindow.cpp
-│   ├── CsvReader.cpp
-│   ├── FlowProcessor.cpp
-│   ├── FeatureScaler.cpp
-│   ├── KnnClassifier.cpp
-│   ├── ModelEvaluator.cpp
-│   └── NetworkGraph.cpp
-├── data/                 # Small sample only; do not commit large restricted files
-├── tests/
-│   ├── test_csv.cpp
-│   ├── test_flows.cpp
-│   ├── test_knn.cpp
-│   └── test_metrics.cpp
-└── docs/
-    ├── architecture.md
-    └── dataset_notes.md
+│   ├── auth/
+│   ├── gui/
+│   └── Day1Folder/main.cpp # Day 1 CSV consistency check (separate program: csv_check)
+├── ml/                     # XGBoost training and CSV tools (C++), data cleaning (Python), ml/README.md
+├── data/                   # train.csv.gz, VALIDATE.csv.gz
+├── resources/              # Qt resources: styles/theme.qss
+├── tests/auth/             # test_auth.cpp (ctest)
+├── web/                    # project website
+└── docs/                   # architecture.md, frontend.md
 ```
 
-Do not create every file on Day 1. Add files as the corresponding modules are implemented.
+Add folders such as `src/data/` and `tests/data/` when the CSV reader and flow processor are written.
 
 ## 6. C++ concepts to learn in context
 
@@ -223,34 +220,29 @@ Do not create every file on Day 1. Add files as the corresponding modules are im
 | `const` references | Passing large records without copying |
 | Constructors | Initializing objects |
 | RAII | File and resource lifetime |
-| `std::sort` / `std::partial_sort` / `std::nth_element` | Selecting nearest neighbours |
+| `std::sort` / `std::nth_element` | Sorting a feature's values to find candidate split points |
+| `std::exp` / `std::log` | Sigmoid and log-odds in gradient boosting |
 | Lambdas | Comparators and filtering |
 | CMake | Multi-file cross-platform builds |
 | Qt signals/slots | Responding to user interaction |
 
-Start with structs and free functions. A `KnnClassifier` and `FeatureScaler` class are reasonable later. Advanced inheritance and template metaprogramming are unnecessary.
+Start with structs and free functions; wrap the XGBoost handles (`DMatrixHandle`, `BoosterHandle`) in small RAII helpers so they are always freed. Advanced inheritance and template metaprogramming are unnecessary.
 
-## 7. KNN implementation outline
+## 7. Model: XGBoost gradient boosting
 
-Represent each example as a feature vector plus a label. For each test flow:
+The ML team trains gradient-boosted decision trees with the **XGBoost C API** (`ml/model_loader.cpp`),
+as a multi-class model (`objective = multi:softprob`, `tree_method = hist`). For each flow it returns one
+probability per class; the predicted class is the one with the highest probability. Details, settings
+and the evaluation plan are in [`ml/README.md`](../ml/README.md).
 
-1. Transform features using training-set scaling parameters.
-2. Calculate Euclidean distance to each training example.
-3. Select the nearest `k` examples (start with `k=5`; compare `k=3,5,7`).
-4. Vote on BENIGN versus ATTACK.
-5. Return the predicted label and vote counts.
-
-Euclidean distance:
-
-`d(x,y) = sqrt(sum_i((x[i] - y[i])^2))`
-
-For large training samples, a naïve implementation that sorts every training example for each prediction can be slow. Use `partial_sort` or `nth_element` if needed. Begin with a manageable subset and benchmark.
+For the GUI this means `Prediction` will carry the predicted class and the per-class probabilities, and
+the class-to-name mapping must be saved with the model so the app can show names such as "DoS".
 
 ## 8. Evaluation design
 
 - Use a held-out test set.
 - Start with a stratified 80/20 split if appropriate, but inspect the capture-day structure and duplicates first.
-- Avoid fitting preprocessing parameters on test data.
+- Avoid fitting preprocessing parameters or tuning tree settings on test data; use a validation split.
 - Avoid duplicate or near-duplicate records crossing the split where feasible.
 - Consider a grouped or capture-day holdout experiment as a more demanding generalization check; interpret it carefully because days/scenarios may have different class composition.
 - Compare against a majority-class baseline.
@@ -261,7 +253,7 @@ For large training samples, a naïve implementation that sorts every training ex
 
 - CSV: valid row, malformed row, missing field, non-finite numeric feature, empty file.
 - Aggregation: repeated same-direction flow, reverse-direction flow, two protocols, isolated endpoint, edge-to-flow references.
-- KNN: obvious simple case, tie case, correct neighbour selection, fixed random seed.
-- Scaling: zero-variance feature, missing data handling, training-only fit.
+- Model: trains on a tiny toy dataset; every prediction has one probability per class and they sum to 1; the saved class mapping reloads correctly; validation rows are not also in the training file.
+- Features: missing and non-finite values handled; the same feature order is used for training and prediction.
 - Metrics: known small confusion matrix with hand-checked results.
 - Integration: load a small sample CSV and render a graph with predictions.

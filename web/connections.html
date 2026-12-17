@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SecuroServ Device Connections</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+<style>
+/* VOICE work: an investigator's map, calm until something is red
+   IDEA the network diagram pinned on an operations-room wall
+   PICTURE internal devices on a ring, outside services and attackers in columns, links between
+   COLOUR black ground, grey links, red flagged links and attacker nodes
+   TYPE Archivo 800 + Inter
+   LAYOUT graph two-thirds, details panel one-third; phone: graph then details */
+.map{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(0,1fr);gap:18px;align-items:stretch}
+#gfig{min-height:600px}
+#gsvg .edge{cursor:pointer}
+#gsvg .node{cursor:pointer}
+#gsvg .node:focus{outline:none}
+#gsvg .node:focus-visible circle.ring{stroke:#ff3b2f;stroke-width:3}
+.details h2{font-size:22px;overflow-wrap:anywhere}
+.details .kind{color:var(--mute);font-size:14px;margin-top:4px}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;margin-top:16px;font-size:15px}
+.kv dt{color:var(--mute)}
+.kv dd{margin:0;font-variant-numeric:tabular-nums}
+.list{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:6px}
+.list button{width:100%;text-align:left;min-height:44px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);cursor:pointer;font-size:14px;display:flex;justify-content:space-between;gap:10px}
+.list button:hover{border-color:var(--red)}
+.list .r{color:var(--hot);font-weight:600;white-space:nowrap}
+.clear{margin-top:16px}
+@media (max-width:980px){.map{grid-template-columns:minmax(0,1fr)}#gfig{min-height:560px}}
+</style>
+<link rel="stylesheet" href="transitions.css">
+<script src="transitions.js"></script>
+</head>
+<body>
+<header class="site"><div class="top"><a class="brand" href="index.html"><img src="logo.svg" alt="">SecuroServ</a><div class="topnav" id="topnav"></div></div></header>
+
+<main>
+<section class="band intro">
+  <div class="wrap">
+    <h1>Device connections</h1>
+    <p class="lead" id="finding">Which devices talked to each other, and which links carried flows the model flagged.</p>
+    <div class="controls">
+      <span class="ctl-label" id="dayLabel">Day</span>
+      <div class="seg" id="days" role="group" aria-labelledby="dayLabel"></div>
+      <label class="check"><input type="checkbox" id="onlyFlag">Only connections with flagged flows</label>
+    </div>
+    <p class="sample">Sample data: generated flows laid out like the CIC-IDS2017 capture week.</p>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap map">
+    <div class="panel">
+      <div class="fig" id="gfig"><svg id="gsvg" role="group" aria-label="Network graph of devices and their connections"></svg></div>
+      <div class="legend"><span><i style="background:#4a4a52"></i>No flagged flows</span><span><i style="background:#7a1a14"></i>A few flagged (under half)</span><span><i style="background:#e10600"></i>Mostly flagged</span><span>Ring: devices inside the network · Line width = flows · Node size = flows involving the device</span></div>
+    </div>
+    <aside class="panel details" id="details" aria-live="polite"></aside>
+  </div>
+</section>
+</main>
+<footer class="foot" id="sitefoot"></footer>
+
+<script src="site.js"></script>
+<script src="data.js"></script>
+<script>
+{
+const S=window.SS,esc=S.esc,fmt=S.fmt;
+const svg=document.getElementById('gsvg'),det=document.getElementById('details'),daysEl=document.getElementById('days'),only=document.getElementById('onlyFlag');
+let day=-1,sel=null;   // sel: {type:'node',ip} or {type:'edge',key}
+daysEl.innerHTML=`<button type="button" data-d="-1">Week</button>`+S.days.map((d,i)=>`<button type="button" data-d="${i}">${d.short}</button>`).join('');
+
+let G={nodes:[],edges:[],byIp:{}};
+function build(){
+  const fl=S.flows.filter(f=>day<0||f.day===day);const E={},N={};
+  fl.forEach(f=>{
+    const [a,b]=f.src<f.dst?[f.src,f.dst]:[f.dst,f.src],k=a+'|'+b;
+    const e=E[k]||(E[k]={key:k,a,b,n:0,ab:0,ba:0,pk:0,flag:0,labels:{},ports:{},first:null,last:null});
+    e.n++;(f.src===a?e.ab++:e.ba++);e.pk+=f.fwd+f.bwd;if(f.pred)e.flag++;
+    if(f.label!=='BENIGN')e.labels[f.label]=(e.labels[f.label]||0)+1;
+    e.ports[f.dport]=(e.ports[f.dport]||0)+1;
+    const when=f.day*1440+f.t;if(e.first===null||when<e.first)e.first=when;if(e.last===null||when>e.last)e.last=when;
+  });
+  let edges=Object.values(E);if(only.checked)edges=edges.filter(e=>e.flag);
+  edges.forEach(e=>[e.a,e.b].forEach(ip=>{const n=N[ip]||(N[ip]={ip,dev:S.device(ip),n:0,flag:0,peers:0,out:0,inn:0});n.n+=e.n;n.flag+=e.flag;n.peers++}));
+  fl.forEach(f=>{if(N[f.src])N[f.src].out+=f.fwd,N[f.src].inn+=f.bwd;if(N[f.dst])N[f.dst].inn+=f.fwd,N[f.dst].out+=f.bwd});
+  const order=S.devices.map(d=>d.ip);
+  G={nodes:Object.values(N).sort((x,y)=>order.indexOf(x.ip)-order.indexOf(y.ip)),edges,byIp:N};
+  if(sel&&sel.type==='node'&&!N[sel.ip])sel=null;
+  if(sel&&sel.type==='edge'&&!edges.find(e=>e.key===sel.key))sel=null;
+}
+
+function layout(W,H){
+  const ins=G.nodes.filter(n=>n.dev.zone==='internal'),ext=G.nodes.filter(n=>n.dev.zone==='external'),att=G.nodes.filter(n=>n.dev.zone==='attacker');
+  const narrow=W<640;const P={};
+  const cx=narrow?W/2:W*.37,cy=narrow?H*.36:H/2;let R=narrow?Math.min(W*.27,H*.25):Math.min(W*.27,H*.38);
+  if(!narrow)R=Math.min(R,cx-120);   // leave room for labels on the left
+  ins.forEach((n,i)=>{const a=-Math.PI/2+2*Math.PI*i/Math.max(1,ins.length);P[n.ip]={x:cx+Math.cos(a)*R,y:cy+Math.sin(a)*R,dx:Math.cos(a),dy:Math.sin(a)}});
+  if(narrow){
+    const rest=[...ext,...att],cols=Math.min(4,Math.max(1,rest.length));
+    rest.forEach((n,i)=>{const row=Math.floor(i/cols),col=i%cols;P[n.ip]={x:W*(col+.5)/cols,y:H*.76+row*H*.12,dx:0,dy:1}});
+  }else{
+    const col=(list,y0,y1)=>list.forEach((n,i)=>{P[n.ip]={x:W*.78,y:list.length===1?(y0+y1)/2:y0+(y1-y0)*i/(list.length-1),dx:1,dy:0}});
+    col(ext,H*.1,H*.42);col(att,H*.6,H*.9);
+  }
+  return {P,cx,cy,narrow};
+}
+
+function draw(){
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+  const {P,cx,cy,narrow}=layout(W,H);
+  const maxE=Math.max(1,...G.edges.map(e=>e.n)),maxN=Math.max(1,...G.nodes.map(n=>n.n));
+  const touches=e=>sel&&(sel.type==='node'?(e.a===sel.ip||e.b===sel.ip):e.key===sel.key);
+  const nodeOn=n=>!sel||(sel.type==='node'?(n.ip===sel.ip||G.edges.some(e=>touches(e)&&(e.a===n.ip||e.b===n.ip))):G.edges.some(e=>e.key===sel.key&&(e.a===n.ip||e.b===n.ip)));
+  let s='';
+  if(!narrow){s+=`<text x="${W*.78}" y="${H*.04}" fill="#8a8a92" font-size="13" text-anchor="middle">Outside services</text><text x="${W*.78}" y="${H*.54}" fill="#8a8a92" font-size="13" text-anchor="middle">Attacker addresses</text>`}
+  else{s+=`<text x="${cx}" y="${cy+4}" fill="#6b6b74" font-size="12" text-anchor="middle">192.168.10.x</text><text x="${W/2}" y="${H*.69}" fill="#8a8a92" font-size="13" text-anchor="middle">Outside services and attackers</text>`}
+  // edges: grey first, red on top
+  const tier=e=>!e.flag?0:e.flag/e.n>=.5?2:1;   // 0 none, 1 a few flagged, 2 mostly flagged
+  [...G.edges].sort((x,y)=>tier(x)-tier(y)).forEach(e=>{
+    const p=P[e.a],q=P[e.b];if(!p||!q)return;
+    const inA=S.device(e.a).zone==='internal',inB=S.device(e.b).zone==='internal';
+    let d;
+    if(inA&&inB){const mx=(p.x+q.x)/2,my=(p.y+q.y)/2,kx=mx+(cx-mx)*.45,ky=my+(cy-my)*.45;d=`M${p.x.toFixed(1)} ${p.y.toFixed(1)}Q${kx.toFixed(1)} ${ky.toFixed(1)} ${q.x.toFixed(1)} ${q.y.toFixed(1)}`}
+    else d=`M${p.x.toFixed(1)} ${p.y.toFixed(1)}L${q.x.toFixed(1)} ${q.y.toFixed(1)}`;
+    const w=1.2+5*Math.sqrt(e.n/maxE),on=!sel||touches(e),t=tier(e),hot=touches(e);
+    const col=t===2?(hot?'#ff3b2f':'#e10600'):t===1?(hot?'#c0392b':'#7a1a14'):(hot?'#d4d4d8':'#4a4a52');
+    s+=`<g class="edge" data-k="${esc(e.key)}"><path d="${d}" stroke="transparent" stroke-width="${Math.max(12,w+8)}" fill="none"/><path d="${d}" stroke="${col}" stroke-width="${w.toFixed(1)}" fill="none" stroke-linecap="round" opacity="${on?.95:.12}"><title>${esc(e.a)} ↔ ${esc(e.b)}: ${fmt(e.n)} flows, ${fmt(e.flag)} flagged</title></path></g>`;
+  });
+  G.nodes.forEach(n=>{
+    const p=P[n.ip];if(!p)return;
+    const r=7+10*Math.sqrt(n.n/maxN),att=n.dev.zone==='attacker',flag=n.flag>0,isSel=sel&&sel.type==='node'&&sel.ip===n.ip;
+    const lx=p.x+p.dx*(r+8),ly=p.y+p.dy*(r+8),anchor=Math.abs(p.dx)<.3?'middle':(p.dx>0?'start':'end'),dy=Math.abs(p.dx)<.3?(p.dy>0?12:-4):4;
+    const showRole=!narrow||n.dev.zone==='internal';
+    // On phones, internal devices show only their last number (the ring is labelled 192.168.10.x)
+    const text=narrow&&n.dev.zone==='internal'?'.'+n.ip.split('.').pop():n.ip,fs=narrow&&n.dev.zone!=='internal'?10:12;
+    s+=`<g class="node" data-ip="${esc(n.ip)}" tabindex="0" role="button" aria-label="${esc(n.ip)}, ${esc(n.dev.role)}, ${fmt(n.n)} flows, ${fmt(n.flag)} flagged" opacity="${nodeOn(n)?1:.25}">`+
+      `<circle class="ring" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r.toFixed(1)}" fill="${att?'#3a0b09':'#18181b'}" stroke="${isSel?'#ffffff':flag?'#e10600':'#8a8a92'}" stroke-width="${isSel?3:2}"/>`+
+      `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${(r*.32).toFixed(1)}" fill="${flag?'#e10600':'#ececec'}"/>`+
+      `<text x="${lx.toFixed(1)}" y="${(ly+dy).toFixed(1)}" fill="${flag?'#ff8b7d':'#e4e4e7'}" font-size="${fs}" font-weight="600" text-anchor="${anchor}" style="paint-order:stroke;stroke:#121214;stroke-width:4px">${esc(text)}</text>`+
+      (showRole&&!narrow?`<text x="${lx.toFixed(1)}" y="${(ly+dy+14).toFixed(1)}" fill="#8a8a92" font-size="11" text-anchor="${anchor}" style="paint-order:stroke;stroke:#121214;stroke-width:4px">${esc(n.dev.role)}</text>`:'')+`</g>`;
+  });
+  if(!G.nodes.length)s+=`<text x="${W/2}" y="${H/2}" fill="#a3a3aa" font-size="15" text-anchor="middle">No connections for this selection.</text>`;
+  svg.innerHTML=s;
+}
+
+function labelsText(o){const e=Object.entries(o).sort((a,b)=>b[1]-a[1]);return e.length?e.map(([k,v])=>`${esc(k)} (${fmt(v)})`).join('<br>'):'None'}
+const when=m=>`${S.days[Math.floor(m/1440)].short} ${S.clock(m%1440)}`;
+
+function details(){
+  const scope=day<0?'the capture week':S.days[day].name;
+  if(!sel){
+    const fe=G.edges.filter(e=>e.flag).sort((a,b)=>b.flag-a.flag);
+    det.innerHTML=`<h2>${fmt(G.nodes.length)} devices, ${fmt(G.edges.length)} connections</h2><p class="kind">For ${scope}. Click a device or a line, or pick a flagged connection.</p>`+
+      (fe.length?`<ul class="list">${fe.slice(0,8).map(e=>`<li><button type="button" data-k="${esc(e.key)}"><span>${esc(e.a)} ↔ ${esc(e.b)}</span><span class="r">${fmt(e.flag)} of ${fmt(e.n)}</span></button></li>`).join('')}</ul>`:`<p class="kind" style="margin-top:14px">No connections with flagged flows ${day<0?'this week':'on '+scope}.</p>`);
+    return;
+  }
+  if(sel.type==='node'){
+    const n=G.byIp[sel.ip],d=n.dev;
+    const peers=G.edges.filter(e=>e.a===n.ip||e.b===n.ip).sort((x,y)=>y.flag-x.flag||y.n-x.n);
+    det.innerHTML=`<h2>${esc(n.ip)}</h2><p class="kind">${esc(d.role)}${d.os?' · '+esc(d.os):''}</p>
+      <dl class="kv"><dt>Flows</dt><dd>${fmt(n.n)}</dd><dt>Flagged</dt><dd class="${n.flag?'flag':''}">${fmt(n.flag)}</dd><dt>Packets out / in</dt><dd>${fmt(n.out)} / ${fmt(n.inn)}</dd><dt>Connected to</dt><dd>${fmt(peers.length)} device${peers.length===1?'':'s'}</dd></dl>
+      <ul class="list">${peers.slice(0,8).map(e=>{const o=e.a===n.ip?e.b:e.a;return `<li><button type="button" data-k="${esc(e.key)}"><span>${esc(o)} · ${esc(S.device(o).role)}</span><span class="${e.flag?'r':''}">${e.flag?fmt(e.flag)+' flagged':fmt(e.n)+' flows'}</span></button></li>`}).join('')}</ul>
+      <a class="btn ghost clear" href="traffic.html">Open traffic page</a> <button type="button" class="btn ghost clear" data-clear>Clear selection</button>`;
+    return;
+  }
+  const e=G.edges.find(x=>x.key===sel.key);
+  const ports=Object.entries(e.ports).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([p,v])=>`${esc(S.service(+p))} ${p} (${fmt(v)})`).join('<br>');
+  det.innerHTML=`<h2>${esc(e.a)} ↔ ${esc(e.b)}</h2><p class="kind">${esc(S.device(e.a).role)} and ${esc(S.device(e.b).role).toLowerCase()}</p>
+    <dl class="kv"><dt>Flows</dt><dd>${fmt(e.n)}</dd><dt>Flagged</dt><dd class="${e.flag?'flag':''}">${fmt(e.flag)} of ${fmt(e.n)}</dd>
+    <dt>${esc(e.a)} →</dt><dd>${fmt(e.ab)}</dd><dt>${esc(e.b)} →</dt><dd>${fmt(e.ba)}</dd><dt>Packets</dt><dd>${fmt(e.pk)}</dd>
+    <dt>Seen</dt><dd>${when(e.first)} to ${when(e.last)}</dd><dt>Services</dt><dd>${ports}</dd><dt>Dataset labels</dt><dd>${labelsText(e.labels)}</dd></dl>
+    ${e.flag?'<p class="note">Red means at least one flow scored at or above the model’s threshold. It is not proof the connection is malicious.</p>':''}
+    <button type="button" class="btn ghost clear" data-clear>Clear selection</button>`;
+}
+
+function render(){[...daysEl.children].forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.d===day)));build();draw();details();
+  const fe=G.edges.filter(e=>e.flag).length,most=G.edges.filter(e=>e.flag&&e.flag/e.n>=.5).length;
+  document.getElementById('finding').textContent=`${fmt(G.nodes.length)} devices and ${fmt(G.edges.length)} connections ${day<0?'over the capture week':'on '+S.days[day].name}. ${fmt(most)} connection${most===1?' was':'s were'} mostly flagged by the model${fe>most?`; ${fmt(fe-most)} more had a few flagged flows, often single false alarms`:''}.`;
+}
+svg.addEventListener('click',e=>{const g=e.target.closest('.node,.edge');sel=g?(g.classList.contains('node')?{type:'node',ip:g.dataset.ip}:{type:'edge',key:g.dataset.k}):null;draw();details()});
+svg.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const g=e.target.closest('.node');if(!g)return;e.preventDefault();sel={type:'node',ip:g.dataset.ip};draw();details();const again=svg.querySelector(`.node[data-ip="${CSS.escape(g.dataset.ip)}"]`);if(again)again.focus()});
+det.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-clear'))sel=null;else if(b.dataset.k)sel={type:'edge',key:b.dataset.k};draw();details()});
+daysEl.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;day=+b.dataset.d;render()});
+only.addEventListener('change',render);
+const ro=new ResizeObserver(draw);ro.observe(svg);
+render();
+}
+</script>
+</body>
+</html>

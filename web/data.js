@@ -1,0 +1,158 @@
+/* SecuroServ — sample data shared by the feature pages.
+   About 3,400 made-up flows over one capture week (Mon 3 – Fri 7 July 2017), laid out like
+   CIC-IDS2017: the same victim network, attacker addresses and attack schedule, but every
+   flow here is generated. Attack scores imitate a gradient-boosting model (threshold 0.50).
+   Same output on every load (seeded random numbers). Replace with real CSV output later. */
+window.SS = (function () {
+  var seed = 20170703;
+  function rnd() { seed = seed * 16807 % 2147483647; return (seed - 1) / 2147483646; }
+  function between(lo, hi) { return lo + rnd() * (hi - lo); }
+  function int(lo, hi) { return Math.floor(between(lo, hi + 1)); }
+  function pick(a) { return a[Math.floor(rnd() * a.length)]; }
+
+  var DAYS = [
+    { short: 'Mon', name: 'Monday', date: '3 July 2017' },
+    { short: 'Tue', name: 'Tuesday', date: '4 July 2017' },
+    { short: 'Wed', name: 'Wednesday', date: '5 July 2017' },
+    { short: 'Thu', name: 'Thursday', date: '6 July 2017' },
+    { short: 'Fri', name: 'Friday', date: '7 July 2017' }
+  ];
+  var START = 8 * 60, END = 18 * 60;   // capture hours, minutes since midnight
+
+  var DEVICES = [
+    { ip: '192.168.10.50', role: 'Web server', os: 'Ubuntu 16.04', zone: 'internal' },
+    { ip: '192.168.10.51', role: 'App server', os: 'Ubuntu 16.04', zone: 'internal' },
+    { ip: '192.168.10.3', role: 'Domain controller and DNS', os: 'Windows Server 2016', zone: 'internal' },
+    { ip: '192.168.10.5', role: 'Workstation', os: 'Windows 10', zone: 'internal' },
+    { ip: '192.168.10.8', role: 'Workstation', os: 'Windows Vista', zone: 'internal' },
+    { ip: '192.168.10.9', role: 'Workstation', os: 'Windows 7', zone: 'internal' },
+    { ip: '192.168.10.12', role: 'Workstation', os: 'Ubuntu 16.04', zone: 'internal' },
+    { ip: '192.168.10.14', role: 'Workstation', os: 'Windows 10', zone: 'internal' },
+    { ip: '192.168.10.15', role: 'Workstation', os: 'Windows 10', zone: 'internal' },
+    { ip: '192.168.10.19', role: 'Workstation', os: 'Ubuntu 14.04', zone: 'internal' },
+    { ip: '192.168.10.25', role: 'Workstation', os: 'macOS', zone: 'internal' },
+    { ip: '8.8.8.8', role: 'Public DNS', os: '', zone: 'external' },
+    { ip: '23.15.4.24', role: 'Content delivery network', os: '', zone: 'external' },
+    { ip: '72.21.91.29', role: 'Cloud service', os: '', zone: 'external' },
+    { ip: '104.16.207.165', role: 'Web host', os: '', zone: 'external' },
+    { ip: '205.174.165.73', role: 'Attacker', os: 'Kali Linux', zone: 'attacker' },
+    { ip: '205.174.165.69', role: 'Attacker', os: 'Windows 8.1', zone: 'attacker' },
+    { ip: '205.174.165.70', role: 'Attacker', os: 'Windows 8.1', zone: 'attacker' },
+    { ip: '205.174.165.71', role: 'Attacker', os: 'Windows 8.1', zone: 'attacker' }
+  ];
+  var byIp = {};
+  DEVICES.forEach(function (d) { byIp[d.ip] = d; });
+
+  // Categories of intrusion and the CIC-IDS2017 labels in each
+  var CATS = {
+    dos:   { name: 'DoS / TCP flooding', color: '#e10600', labels: ['DoS slowloris', 'DoS Slowhttptest', 'DoS Hulk', 'DoS GoldenEye', 'DDoS'],
+             about: 'Floods the web server with connections or half-finished requests so real users cannot get through.' },
+    scan:  { name: 'Port scan', color: '#ff6b5e', labels: ['PortScan'],
+             about: 'Knocks on hundreds of ports to find which services are listening, usually before an attack.' },
+    brute: { name: 'Password brute force', color: '#ffb4a6', labels: ['FTP-Patator', 'SSH-Patator'],
+             about: 'Tries username and password pairs against FTP and SSH logins, one short session per guess.' },
+    web:   { name: 'Web attack', color: '#f2f2f3', labels: ['Web Attack - Brute Force', 'Web Attack - XSS', 'Web Attack - Sql Injection'],
+             about: 'Abuses the website itself: guessing a login form, injecting script (XSS) or database commands (SQL injection).' },
+    bot:   { name: 'Botnet', color: '#a3a3aa', labels: ['Bot'],
+             about: 'Infected workstations check in with a command server on a regular beat and wait for orders.' },
+    infil: { name: 'Infiltration', color: '#d0507f', labels: ['Infiltration'],
+             about: 'A malicious download gives the attacker a foothold inside, then the inside machine scans its neighbours.' },
+    heart: { name: 'Heartbleed', color: '#7a7a84', labels: ['Heartbleed'],
+             about: 'Exploits an OpenSSL bug to read the server’s memory through very long encrypted sessions.' }
+  };
+  var LABEL_CAT = {};
+  Object.keys(CATS).forEach(function (k) { CATS[k].labels.forEach(function (l) { LABEL_CAT[l] = k; }); });
+
+  // How well the (simulated) model catches each label
+  var DETECT = {
+    'DoS slowloris': .95, 'DoS Slowhttptest': .94, 'DoS Hulk': .99, 'DoS GoldenEye': .97, 'DDoS': .99,
+    'PortScan': .98, 'FTP-Patator': .97, 'SSH-Patator': .93, 'Bot': .78,
+    'Web Attack - Brute Force': .72, 'Web Attack - XSS': .45, 'Web Attack - Sql Injection': .38,
+    'Infiltration': .35, 'Heartbleed': 1
+  };
+
+  var flows = [];
+  function add(day, t, src, dst, dport, proto, fwd, bwd, bytesPerPkt, durMs, label) {
+    var sport = int(49152, 65535);
+    var f = {
+      id: flows.length, day: day, t: t, src: src, dst: dst, sport: sport, dport: dport, proto: proto,
+      fwd: fwd, bwd: bwd, bytes: Math.round((fwd + bwd) * bytesPerPkt), dur: Math.round(durMs),
+      label: label, cat: label === 'BENIGN' ? null : LABEL_CAT[label]
+    };
+    var u = rnd();
+    if (label === 'BENIGN') {
+      f.score = u < 0.015 ? between(0.5, 0.72) : 0.003 + Math.pow(rnd(), 3) * 0.45;
+    } else if (u < DETECT[label]) {
+      f.score = 0.995 - Math.pow(rnd(), 2) * 0.44;
+    } else {
+      f.score = 0.49 - Math.pow(rnd(), 1.5) * 0.4;
+    }
+    f.score = Math.round(f.score * 1000) / 1000;
+    f.pred = f.score >= 0.5;
+    flows.push(f);
+  }
+  function busyTime() {   // office hours with a lunch dip
+    for (;;) { var t = between(START, END); if (t < 12.5 * 60 || t > 13.5 * 60 || rnd() < 0.4) return t; }
+  }
+
+  var WS = ['192.168.10.5', '192.168.10.8', '192.168.10.9', '192.168.10.12', '192.168.10.14', '192.168.10.15', '192.168.10.19', '192.168.10.25'];
+  var EXT = ['23.15.4.24', '72.21.91.29', '104.16.207.165'];
+
+  // Ordinary traffic, every day
+  for (var d = 0; d < 5; d++) {
+    for (var i = 0; i < 170; i++) add(d, busyTime(), pick(WS), pick(EXT), rnd() < 0.8 ? 443 : 80, 'TCP', int(6, 60), int(5, 90), between(300, 1100), between(2e3, 9e4), 'BENIGN');
+    for (i = 0; i < 70; i++) add(d, busyTime(), pick(WS), '192.168.10.3', 53, 'UDP', 1, 1, between(60, 140), between(1, 90), 'BENIGN');
+    for (i = 0; i < 18; i++) add(d, busyTime(), '192.168.10.3', '8.8.8.8', 53, 'UDP', 1, 1, between(60, 140), between(5, 120), 'BENIGN');
+    for (i = 0; i < 60; i++) add(d, busyTime(), pick(WS), '192.168.10.50', 80, 'TCP', int(5, 25), int(4, 30), between(200, 900), between(50, 4000), 'BENIGN');
+    for (i = 0; i < 40; i++) add(d, busyTime(), pick(WS), '192.168.10.51', 445, 'TCP', int(10, 80), int(10, 90), between(400, 1300), between(200, 9000), 'BENIGN');
+    for (i = 0; i < 22; i++) add(d, busyTime(), pick(WS), '192.168.10.3', 389, 'TCP', int(4, 12), int(4, 12), between(150, 400), between(20, 600), 'BENIGN');
+    for (i = 0; i < 12; i++) add(d, busyTime(), '192.168.10.50', '23.15.4.24', 443, 'TCP', int(6, 20), int(6, 20), between(400, 1200), between(500, 6000), 'BENIGN');
+  }
+
+  // Attacks, at the CIC-IDS2017 times
+  var A = '205.174.165.73', WEB = '192.168.10.50', APP = '192.168.10.51';
+  function attack(day, from, to, n, fn) { for (var k = 0; k < n; k++) fn(between(from, to)); }
+  function hm(h, m) { return h * 60 + m; }
+  // Tuesday: password brute force
+  attack(1, hm(9, 20), hm(10, 20), 170, function (t) { add(1, t, A, WEB, 21, 'TCP', int(5, 12), int(4, 10), between(60, 110), between(5, 400), 'FTP-Patator'); });
+  attack(1, hm(14, 9), hm(15, 11), 130, function (t) { add(1, t, A, WEB, 22, 'TCP', int(12, 24), int(12, 30), between(80, 160), between(800, 6000), 'SSH-Patator'); });
+  // Wednesday: denial of service + Heartbleed
+  attack(2, hm(9, 47), hm(10, 10), 60, function (t) { add(2, t, A, WEB, 80, 'TCP', int(3, 8), int(1, 3), between(60, 120), between(5e4, 1.2e5), 'DoS slowloris'); });
+  attack(2, hm(10, 14), hm(10, 35), 55, function (t) { add(2, t, A, WEB, 80, 'TCP', int(3, 9), int(1, 4), between(60, 140), between(3e4, 1e5), 'DoS Slowhttptest'); });
+  attack(2, hm(10, 43), hm(11, 0), 240, function (t) { add(2, t, A, WEB, 80, 'TCP', int(2, 7), int(0, 3), between(80, 400), between(1, 900), 'DoS Hulk'); });
+  attack(2, hm(11, 10), hm(11, 23), 95, function (t) { add(2, t, A, WEB, 80, 'TCP', int(3, 9), int(1, 6), between(100, 500), between(100, 9000), 'DoS GoldenEye'); });
+  attack(2, hm(15, 12), hm(15, 32), 6, function (t) { add(2, t, A, APP, 444, 'TCP', int(2000, 4000), int(2000, 4500), between(1200, 1500), between(1e5, 1.2e5), 'Heartbleed'); });
+  // Thursday: web attacks + infiltration
+  attack(3, hm(9, 20), hm(10, 0), 75, function (t) { add(3, t, A, WEB, 80, 'TCP', int(3, 8), int(2, 6), between(150, 600), between(200, 6000), 'Web Attack - Brute Force'); });
+  attack(3, hm(10, 15), hm(10, 35), 32, function (t) { add(3, t, A, WEB, 80, 'TCP', int(4, 10), int(3, 8), between(300, 900), between(500, 6000), 'Web Attack - XSS'); });
+  attack(3, hm(10, 40), hm(10, 42), 9, function (t) { add(3, t, A, WEB, 80, 'TCP', int(4, 10), int(3, 8), between(300, 900), between(500, 5000), 'Web Attack - Sql Injection'); });
+  attack(3, hm(14, 19), hm(14, 25), 4, function (t) { add(3, t, A, '192.168.10.8', 443, 'TCP', int(40, 120), int(60, 200), between(800, 1400), between(2e4, 9e4), 'Infiltration'); });
+  attack(3, hm(14, 33), hm(15, 45), 24, function (t) { add(3, t, '192.168.10.8', pick(['192.168.10.5', '192.168.10.9', '192.168.10.12', '192.168.10.14', '192.168.10.15', '192.168.10.3']), pick([135, 139, 445, 3389, 22, 80]), 'TCP', int(1, 3), int(0, 2), between(50, 90), between(1, 300), 'Infiltration'); });
+  // Friday: botnet, port scan, DDoS
+  var BOTS = ['192.168.10.5', '192.168.10.8', '192.168.10.9', '192.168.10.14', '192.168.10.15'];
+  attack(4, hm(10, 2), hm(11, 2), 95, function (t) { add(4, t, pick(BOTS), A, 8080, 'TCP', int(3, 8), int(2, 7), between(120, 400), between(100, 3000), 'Bot'); });
+  attack(4, hm(13, 55), hm(14, 35), 270, function (t) { add(4, t, A, WEB, int(1, 1024), 'TCP', 1, int(0, 1), between(40, 60), between(1, 120), 'PortScan'); });
+  attack(4, hm(15, 56), hm(16, 16), 250, function (t) { add(4, t, pick(['205.174.165.69', '205.174.165.70', '205.174.165.71']), WEB, 80, 'TCP', int(3, 8), int(0, 4), between(100, 600), between(1, 2e3), 'DDoS'); });
+
+  flows.sort(function (a, b) { return a.day - b.day || a.t - b.t; });
+  flows.forEach(function (f, i) { f.id = i; });
+
+  var SERVICES = { 21: 'FTP', 22: 'SSH', 53: 'DNS', 80: 'HTTP', 135: 'RPC', 139: 'NetBIOS', 389: 'LDAP', 443: 'HTTPS', 444: 'HTTPS (alt)', 445: 'SMB', 3389: 'Remote desktop', 8080: 'HTTP (alt)' };
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+  }
+  function fmt(n) { return Math.round(n).toLocaleString('en-US'); }
+  function pct(x, d) { return (x * 100).toFixed(d == null ? 0 : d) + '%'; }
+  function clock(min) { var h = Math.floor(min / 60), m = Math.floor(min % 60); return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m; }
+  function service(port) { return SERVICES[port] || (port < 1024 ? 'Port ' + port : 'Port ' + port); }
+  function device(ip) { return byIp[ip] || { ip: ip, role: 'Unknown', os: '', zone: 'external' }; }
+  function label(ip) { var d = device(ip); return d.role + (d.os ? ' · ' + d.os : ''); }
+
+  return {
+    days: DAYS, start: START, end: END, devices: DEVICES, cats: CATS, labelCat: LABEL_CAT,
+    flows: flows, threshold: 0.5,
+    model: { name: 'Gradient boosting', trees: 150, depth: 3, learningRate: 0.1 },
+    esc: esc, fmt: fmt, pct: pct, clock: clock, service: service, device: device, label: label
+  };
+})();
