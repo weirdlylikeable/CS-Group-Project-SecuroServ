@@ -64,7 +64,7 @@ endforeach()
 # Separate programs, each with its own main(). Off by default so the desktop app
 # builds without XGBoost installed. Turn on with:
 #   cmake -S . -B build -DSECUROSERV_BUILD_ML_TOOLS=ON
-# csv_check   src/Day1Folder/main.cpp  Day 1 CSV consistency check (reads data/monday.csv)
+# csv_check   src/Day1Folder/main.cpp  Day 1 CSV consistency check: csv_check [file.csv] (default data/monday.csv)
 # ml_train    needs the XGBoost C library (Ubuntu: libxgboost-dev; Windows: vcpkg install xgboost)
 option(SECUROSERV_BUILD_ML_TOOLS "Build the command-line tools (CSV check and ml/)" OFF)
 if(SECUROSERV_BUILD_ML_TOOLS)
