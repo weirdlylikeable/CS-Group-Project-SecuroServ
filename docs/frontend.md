@@ -77,7 +77,7 @@ ctest --test-dir build --output-on-failure    # runs tests/auth/test_auth.cpp
 | Window, menus and wiring | `MainWindow` | `src/gui/MainWindow.cpp` |
 | Made-up data for now | `demo::` functions | `src/gui/DemoData.cpp` |
 | Colours and fonts | Qt Style Sheet | `resources/styles/theme.qss` |
-| Logo | `securoServLogo()` and `logo.svg` | `src/gui/Logo.cpp`, `resources/images/logo.svg` |
+| Logo | `securoServLogo()` (drawn in code; same shape as `web/logo.svg`) | `src/gui/Logo.cpp` |
 
 ## Sign-in (desktop and web)
 
