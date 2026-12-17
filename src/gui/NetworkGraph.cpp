@@ -1,6 +1,9 @@
 #include "gui/NetworkGraph.h"
 #include "gui/EdgeItem.h"
 #include "gui/NodeItem.h"
+#include "gui/Charts.h"
+
+#include "common/FlowRecord.h"
 
 #include <QGraphicsScene>
 #include <QHash>
@@ -75,8 +78,18 @@ void NetworkGraph::setGraph(const GraphData& graph)
         NodeItem* b = byIp.value(QString::fromStdString(e.endpointB));
         if (!a || !b)
             continue;   // edge refers to an unknown endpoint; skip rather than crash
-        const qreal width = 1.5 + 6.0 * double(e.flowCount) / maxEdgeFlows;
-        auto* item = new EdgeItem(i, a, b, width, int(e.flowCount), int(e.predictedAttackFlows));
+        EdgeItem::Look look;
+        look.width = 1.5 + 6.0 * double(e.flowCount) / maxEdgeFlows;
+        look.flows = int(e.flowCount);
+        look.flagged = int(e.predictedAttackFlows);
+        look.attackName = shortClassName(e.mainAttackClass());
+        look.mainProtocol = e.mainProtocol();
+        QStringList names;
+        for (const auto& [proto, count] : e.protocolFlows)
+            names << QString::fromStdString(protocolName(proto));
+        look.protocols = names.join(" + ");
+        auto* item = new EdgeItem(i, a, b, look);
+        item->setShowProtocol(m_showProtocols);
         m_scene->addItem(item);
         a->addEdge(item);
         b->addEdge(item);
@@ -129,6 +142,25 @@ void NetworkGraph::selectEdge(int edgeIndex)
             return;
         }
     }
+}
+
+bool NetworkGraph::selectNode(const QString& ipAddress)
+{
+    for (NodeItem* n : m_nodes) {
+        if (n->ipAddress() == ipAddress) {
+            m_scene->clearSelection();
+            n->setSelected(true);
+            return true;
+        }
+    }
+    return false;
+}
+
+void NetworkGraph::setShowProtocolLabels(bool show)
+{
+    m_showProtocols = show;
+    for (EdgeItem* e : m_edges)
+        e->setShowProtocol(show);
 }
 
 void NetworkGraph::onSelectionChanged()

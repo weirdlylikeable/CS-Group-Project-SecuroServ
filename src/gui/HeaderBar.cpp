@@ -1,4 +1,4 @@
-#include "gui/Dashboard.h"
+#include "gui/HeaderBar.h"
 #include "gui/Logo.h"
 
 #include <QHBoxLayout>
@@ -6,9 +6,9 @@
 #include <QLocale>
 #include <QVBoxLayout>
 
-Dashboard::Dashboard(QWidget* parent) : QFrame(parent)
+HeaderBar::HeaderBar(QWidget* parent) : QFrame(parent)
 {
-    setObjectName("Dashboard");
+    setObjectName("HeaderBar");
 
     auto* logo = new QLabel();
     logo->setPixmap(securoServLogo(88));
@@ -36,10 +36,10 @@ Dashboard::Dashboard(QWidget* parent) : QFrame(parent)
     m_endpoints = makeCard("Endpoints", false, row);
     m_flows = makeCard("Flow records", false, row);
     m_protocols = makeCard("Protocols", false, row);
-    m_flagged = makeCard("Flagged flows", true, row);
+    m_flagged = makeCard("Predicted attacks", true, row);
 }
 
-QLabel* Dashboard::makeCard(const QString& caption, bool alert, QLayout* into)
+QLabel* HeaderBar::makeCard(const QString& caption, bool alert, QLayout* into)
 {
     auto* card = new QFrame();
     card->setObjectName("StatCard");
@@ -59,16 +59,16 @@ QLabel* Dashboard::makeCard(const QString& caption, bool alert, QLayout* into)
     return value;
 }
 
-void Dashboard::setSource(const QString& sourceDescription)
+void HeaderBar::setSource(const QString& sourceDescription)
 {
     m_source->setText(sourceDescription);
 }
 
-void Dashboard::setStats(int endpoints, int flows, int protocols, int flaggedFlows)
+void HeaderBar::setStats(int endpoints, int flows, int protocols, int predictedAttacks)
 {
     const QLocale locale;
     m_endpoints->setText(locale.toString(endpoints));
     m_flows->setText(locale.toString(flows));
     m_protocols->setText(locale.toString(protocols));
-    m_flagged->setText(locale.toString(flaggedFlows));
+    m_flagged->setText(locale.toString(predictedAttacks));
 }

@@ -22,13 +22,28 @@ target_include_directories(securoserv_auth PUBLIC include)
 # Qt6::Network provides QPasswordDigestor (PBKDF2)
 target_link_libraries(securoserv_auth PUBLIC Qt6::Core Qt6::Network)
 
+# ---- Shared data code (no GUI, unit-tested) ---------------------------
+# Attack classes, flow filter and metrics used by the dashboard, graph and table.
+add_library(securoserv_core STATIC
+    src/common/FlowFilter.cpp   include/common/FlowFilter.h
+    include/common/AttackClasses.h
+    include/common/FlowRecord.h
+    include/common/Prediction.h
+    include/common/GraphData.h
+    include/common/ModelInfo.h
+    include/common/Metrics.h
+)
+target_include_directories(securoserv_core PUBLIC include)
+
 # ---- Front end (Qt Widgets) -------------------------------------------
 # Headers with Q_OBJECT are listed so AUTOMOC finds them in include/.
 set(GUI_SOURCES
     src/main.cpp
     src/gui/MainWindow.cpp      include/gui/MainWindow.h
     src/gui/LoginDialog.cpp     include/gui/LoginDialog.h
-    src/gui/Dashboard.cpp       include/gui/Dashboard.h
+    src/gui/HeaderBar.cpp       include/gui/HeaderBar.h
+    src/gui/DashboardPage.cpp   include/gui/DashboardPage.h
+    src/gui/Charts.cpp          include/gui/Charts.h
     src/gui/NetworkGraph.cpp    include/gui/NetworkGraph.h
     src/gui/NodeItem.cpp        include/gui/NodeItem.h
     src/gui/EdgeItem.cpp        include/gui/EdgeItem.h
@@ -36,9 +51,6 @@ set(GUI_SOURCES
     src/gui/FlowTable.cpp       include/gui/FlowTable.h
     src/gui/DemoData.cpp        include/gui/DemoData.h
     src/gui/Logo.cpp            include/gui/Logo.h
-    include/common/FlowRecord.h
-    include/common/Prediction.h
-    include/common/GraphData.h
     resources/resources.qrc
 )
 
@@ -50,9 +62,9 @@ set(GUI_SOURCES
 # WIN32 = no console window on Windows (remove it to see std::cout while debugging)
 add_executable(SecuroServ WIN32 ${GUI_SOURCES})
 target_include_directories(SecuroServ PRIVATE include)
-target_link_libraries(SecuroServ PRIVATE securoserv_auth Qt6::Widgets)
+target_link_libraries(SecuroServ PRIVATE securoserv_auth securoserv_core Qt6::Widgets)
 
-foreach(target SecuroServ securoserv_auth)
+foreach(target SecuroServ securoserv_auth securoserv_core)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /utf-8)
     else()
@@ -93,4 +105,7 @@ if(SECUROSERV_BUILD_TESTS)
     add_executable(test_auth tests/auth/test_auth.cpp)
     target_link_libraries(test_auth PRIVATE securoserv_auth)
     add_test(NAME auth COMMAND test_auth)
+    add_executable(test_flowfilter tests/common/test_flowfilter.cpp)
+    target_link_libraries(test_flowfilter PRIVATE securoserv_core)
+    add_test(NAME flowfilter COMMAND test_flowfilter)
 endif()

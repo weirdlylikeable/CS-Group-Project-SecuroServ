@@ -6,7 +6,12 @@
 // Extra command-line options (handy for docs and CI):
 //   --skip-login              go straight to the main window (development only)
 //   --screenshot <file.png>   save a picture of the main window and quit (skips sign-in)
-//   --select-flagged          select the busiest flagged connection on start
+//   --select-flagged          select the busiest flagged connection on start (Network explorer)
+//   --size <WxH>              window size, e.g. 1360x1500 (default 1360x860)
+//   --network                 open on the Network explorer tab instead of the Dashboard
+//   --filter-class <0-5>      start with a predicted-class filter (see common/AttackClasses.h)
+//   --filter-protocol <n>     start with a protocol filter (6 = TCP, 17 = UDP, 1 = ICMP)
+//   --filter-time <HH:MM-HH:MM>  start with a time-window filter
 //   --login-screenshot <file.png> [--create]
 //                             save a picture of the sign-in (or create-account) window and quit
 
@@ -91,6 +96,12 @@ int main(int argc, char* argv[])
 
     MainWindow window;
     window.resize(1360, 860);
+    const int sizeArg = args.indexOf("--size");
+    if (sizeArg >= 0 && sizeArg + 1 < args.size()) {
+        const QStringList wh = args.at(sizeArg + 1).split('x');
+        if (wh.size() == 2 && wh[0].toInt() > 0 && wh[1].toInt() > 0)
+            window.resize(wh[0].toInt(), wh[1].toInt());
+    }
     window.loadDemoData();
 
     auto signIn = [&store, &window]() -> bool {
@@ -114,6 +125,30 @@ int main(int argc, char* argv[])
         else
             QApplication::quit();
     });
+    // Start-up filters and tab (for screenshots and demos)
+    FlowFilter startFilter;
+    auto intAfter = [&args](const QString& flag, int& out) {
+        const int i = args.indexOf(flag);
+        bool ok = false;
+        if (i >= 0 && i + 1 < args.size()) {
+            const int v = args.at(i + 1).toInt(&ok);
+            if (ok) out = v;
+        }
+    };
+    intAfter("--filter-class", startFilter.predictedClass);
+    intAfter("--filter-protocol", startFilter.protocol);
+    const int timeArg = args.indexOf("--filter-time");
+    if (timeArg >= 0 && timeArg + 1 < args.size()) {
+        const QStringList parts = args.at(timeArg + 1).split('-');
+        if (parts.size() == 2) {
+            startFilter.fromMinute = minuteOfDay(("x " + parts[0]).toStdString());
+            startFilter.toMinute = minuteOfDay(("x " + parts[1]).toStdString());
+        }
+    }
+    if (startFilter.isActive())
+        window.setFilter(startFilter);
+    if (args.contains("--network"))
+        window.showNetworkExplorer();
     if (args.contains("--select-flagged"))
         window.selectFirstFlaggedEdge();
 

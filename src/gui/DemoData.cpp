@@ -10,6 +10,10 @@
 
 namespace demo {
 
+namespace {
+constexpr int kTCP = 6, kUDP = 17, kICMP = 1, kOther = 0;
+}
+
 std::vector<FlowRecord> makeFlows()
 {
     std::mt19937 rng(2017);
@@ -19,19 +23,34 @@ std::vector<FlowRecord> makeFlows()
     const std::vector<std::string> internal = {
         "192.168.10.5", "192.168.10.8", "192.168.10.9", "192.168.10.12", "192.168.10.14",
         "192.168.10.15", "192.168.10.19", "192.168.10.25"};
+    const std::string gateway = "192.168.10.1";
     const std::string dnsServer = "192.168.10.3";
     const std::string webServer = "192.168.10.50";
-    const std::string fileServer = "192.168.10.51";
+    const std::string appServer = "192.168.10.51";
     const std::vector<std::string> external = {"8.8.8.8", "23.15.4.24", "72.21.91.29", "104.16.207.165"};
-    const std::string attacker = "205.174.165.73";
+    const std::string attacker = "205.174.165.73";   // CIC-IDS2017's outside attacker
 
-    std::vector<FlowRecord> flows;
-    auto add = [&](const std::string& src, const std::string& dst, int dport, int proto,
+    auto host = [&] { return internal[std::size_t(pick(0, int(internal.size()) - 1))]; };
+    // Each workstation has its own habits (a favourite site or two), as in a real office.
+    auto someOf = [&](int count) {   // the first `count` workstations
+        return internal[std::size_t(pick(0, count - 1))];
+    };
+    auto officeTime = [&] {   // 09:00-16:00 in seconds, quieter over lunch
+        for (;;) {
+            const double t = real(9 * 3600, 16 * 3600);
+            if (t < 12.5 * 3600 || t > 13.5 * 3600 || real(0, 1) < 0.4)
+                return t;
+        }
+    };
+    auto during = [&](int h1, int m1, int h2, int m2) { return real(h1 * 3600 + m1 * 60, h2 * 3600 + m2 * 60); };
+
+    std::vector<std::pair<double, FlowRecord>> timed;
+    auto add = [&](double when, const std::string& src, const std::string& dst, int dport, int proto,
                    const std::string& label, double duration, double fwd, double back) {
         FlowRecord f;
         f.sourceIP = src;
         f.destinationIP = dst;
-        f.sourcePort = pick(49152, 65535);
+        f.sourcePort = proto == kICMP ? 0 : pick(49152, 65535);
         f.destinationPort = dport;
         f.protocol = proto;
         f.duration = duration;
@@ -41,40 +60,58 @@ std::vector<FlowRecord> makeFlows()
         f.flowPacketsPerSecond = (fwd + back) / seconds;
         f.flowBytesPerSecond = f.flowPacketsPerSecond * real(60, 900);
         f.originalLabel = label;
-        flows.push_back(f);
+        timed.emplace_back(when, f);
     };
 
-    // Ordinary traffic: web browsing, DNS, intranet and file shares.
-    for (int i = 0; i < 70; ++i) {
-        const auto& host = internal[pick(0, int(internal.size()) - 1)];
-        const auto& site = external[pick(0, int(external.size()) - 1)];
-        add(host, site, pick(0, 3) ? 443 : 80, 6, "BENIGN", real(2e4, 4e6), pick(4, 40), pick(3, 60));
+    // ---- Ordinary traffic ------------------------------------------------
+    for (int i = 0; i < 180; ++i) {
+        const int h = pick(0, int(internal.size()) - 1);
+        const int site = (h % 3 == 0 && pick(0, 2) == 0) ? (h + 1) % 4 : h % 4;
+        add(officeTime(), internal[std::size_t(h)], external[std::size_t(site)], pick(0, 3) ? 443 : 80, kTCP,
+            "BENIGN", real(2e4, 4e6), pick(4, 40), pick(3, 60));
     }
-    for (int i = 0; i < 24; ++i)
-        add(internal[pick(0, int(internal.size()) - 1)], dnsServer, 53, 17, "BENIGN", real(200, 9e4), 1, 1);
-    for (int i = 0; i < 16; ++i)
-        add(internal[pick(0, int(internal.size()) - 1)], webServer, 80, 6, "BENIGN", real(5e4, 2e6), pick(5, 25), pick(4, 30));
-    for (int i = 0; i < 10; ++i)
-        add(internal[pick(0, int(internal.size()) - 1)], fileServer, 445, 6, "BENIGN", real(1e5, 8e6), pick(10, 80), pick(10, 90));
-    for (int i = 0; i < 4; ++i)
-        add(webServer, external[1], 443, 6, "BENIGN", real(1e5, 1e6), pick(6, 20), pick(6, 20));
-
-    // Attack traffic from one outside address (CIC-IDS2017 used 205.174.165.73).
+    for (int i = 0; i < 70; ++i)
+        add(officeTime(), host(), dnsServer, 53, kUDP, "BENIGN", real(200, 9e4), 1, 1);
+    for (int i = 0; i < 12; ++i)
+        add(officeTime(), dnsServer, "8.8.8.8", 53, kUDP, "BENIGN", real(5e3, 1.2e5), 1, 1);
     for (int i = 0; i < 30; ++i)
-        add(attacker, webServer, 80, 6, "DoS Hulk", real(1e3, 9e4), pick(2, 6), pick(0, 2));
-    const int scanPorts[] = {21, 22, 23, 25, 53, 110, 135, 139, 143, 443, 445, 993, 1433, 3306, 3389, 5432, 5900, 8080};
-    for (int port : scanPorts)
-        add(attacker, fileServer, port, 6, "PortScan", real(20, 400), 1, pick(0, 1));
+        add(officeTime(), host(), dnsServer, 389, kTCP, "BENIGN", real(2e4, 6e5), pick(4, 12), pick(4, 12));
+    for (int i = 0; i < 26; ++i)
+        add(officeTime(), someOf(4), gateway, 0, kICMP, "BENIGN", real(1e3, 4e3), pick(1, 4), pick(1, 4));
+    for (int i = 0; i < 12; ++i)
+        add(officeTime(), someOf(4), gateway, 123, kUDP, "BENIGN", real(500, 3e4), 1, 1);
+    for (int i = 0; i < 4; ++i)
+        add(officeTime(), "192.168.10.19", gateway, 0, kOther, "BENIGN", real(1e5, 2e6), pick(2, 6), 0);
+    for (int i = 0; i < 40; ++i)
+        add(officeTime(), someOf(5), webServer, 80, kTCP, "BENIGN", real(5e4, 2e6), pick(5, 25), pick(4, 30));
+    for (int i = 0; i < 26; ++i)
+        add(officeTime(), internal[std::size_t(pick(3, 7))], appServer, 445, kTCP, "BENIGN", real(1e5, 8e6), pick(10, 80), pick(10, 90));
+    for (int i = 0; i < 8; ++i)
+        add(officeTime(), webServer, external[1], 443, kTCP, "BENIGN", real(1e5, 1e6), pick(6, 20), pick(6, 20));
 
-    // Shuffle so attacks are interleaved with normal traffic, then number and timestamp.
-    std::shuffle(flows.begin(), flows.end(), rng);
-    int clock = 9 * 3600 + 2 * 60;  // 09:02:00
-    for (std::size_t i = 0; i < flows.size(); ++i) {
-        flows[i].id = i;
-        clock += pick(1, 14);
+    // ---- Wednesday attacks, at the CIC-IDS2017 times ---------------------
+    for (int i = 0; i < 30; ++i)
+        add(during(9, 47, 10, 10), attacker, webServer, 80, kTCP, "DoS slowloris", real(5e7, 1.2e8), pick(3, 8), pick(1, 3));
+    for (int i = 0; i < 28; ++i)
+        add(during(10, 14, 10, 35), attacker, webServer, 80, kTCP, "DoS Slowhttptest", real(3e7, 1e8), pick(3, 9), pick(1, 4));
+    for (int i = 0; i < 64; ++i)
+        add(during(10, 43, 11, 0), attacker, webServer, 80, kTCP, "DoS Hulk", real(1e3, 9e5), pick(2, 7), pick(0, 3));
+    for (int i = 0; i < 30; ++i)
+        add(during(11, 10, 11, 23), attacker, webServer, 80, kTCP, "DoS GoldenEye", real(1e5, 9e6), pick(3, 9), pick(1, 6));
+    for (int i = 0; i < 3; ++i)
+        add(during(15, 12, 15, 32), attacker, appServer, 444, kTCP, "Heartbleed", real(1e8, 1.2e8), pick(2000, 4000), pick(2000, 4500));
+
+    // In time order, then number and timestamp.
+    std::sort(timed.begin(), timed.end(), [](auto& a, auto& b) { return a.first < b.first; });
+    std::vector<FlowRecord> flows;
+    flows.reserve(timed.size());
+    for (auto& [when, f] : timed) {
+        const int s = int(when);
         char buf[32];
-        std::snprintf(buf, sizeof buf, "05/07/2017 %02d:%02d:%02d", clock / 3600, (clock / 60) % 60, clock % 60);
-        flows[i].timestamp = buf;
+        std::snprintf(buf, sizeof buf, "05/07/2017 %02d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60);
+        f.timestamp = buf;
+        f.id = flows.size();
+        flows.push_back(f);
     }
     return flows;
 }
@@ -82,26 +119,53 @@ std::vector<FlowRecord> makeFlows()
 std::vector<Prediction> makePredictions(const std::vector<FlowRecord>& flows)
 {
     std::mt19937 rng(5);
-    std::uniform_real_distribution<double> chance(0.0, 1.0);
-    const double threshold = 0.5;
-    // Map a 0..1 random number into [lo, hi]
-    auto within = [](double u, double lo, double hi) { return lo + u * (hi - lo); };
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+    auto between = [&](double lo, double hi) { return lo + unit(rng) * (hi - lo); };
+
+    // How often the simulated model predicts each class, by true class (rows add up to 1).
+    //                       BENIGN  Hulk   Golden slowl  Slowh  Heart
+    const double confusion[attack::kClassCount][attack::kClassCount] = {
+        /* BENIGN       */ {0.990, 0.005, 0.002, 0.002, 0.001, 0.000},
+        /* Hulk         */ {0.020, 0.950, 0.030, 0.000, 0.000, 0.000},
+        /* GoldenEye    */ {0.040, 0.080, 0.880, 0.000, 0.000, 0.000},
+        /* slowloris    */ {0.060, 0.000, 0.000, 0.800, 0.140, 0.000},
+        /* Slowhttptest */ {0.070, 0.000, 0.000, 0.150, 0.780, 0.000},
+        /* Heartbleed   */ {0.000, 0.000, 0.000, 0.000, 0.000, 1.000},
+    };
 
     std::vector<Prediction> predictions;
     predictions.reserve(flows.size());
     for (const FlowRecord& f : flows) {
+        const int truth = std::max(0, attack::classIndex(f.originalLabel));
+
+        // 1. Which class does the model pick?
+        int chosen = attack::kClassCount - 1;
+        double u = unit(rng);
+        for (int c = 0; c < attack::kClassCount; ++c) {
+            u -= confusion[truth][c];
+            if (u <= 0) { chosen = c; break; }
+        }
+
+        // 2. Probabilities: confident when right, unsure when wrong; the true class comes second.
         Prediction p;
         p.flowId = f.id;
-        const bool reallyAttack = f.originalLabel != "BENIGN";
-        bool flagged;
-        if (reallyAttack) {
-            flagged = chance(rng) < 0.92;                          // most attacks caught
-            p.attackScore = flagged ? within(chance(rng), 0.72, 0.99) : within(chance(rng), 0.18, 0.46);
-        } else {
-            flagged = chance(rng) < 0.02;                          // a few false alarms
-            p.attackScore = flagged ? within(chance(rng), 0.51, 0.68) : within(chance(rng), 0.01, 0.24);
+        const double top = chosen == truth ? between(0.72, 0.995) : between(0.44, 0.74);
+        int second = truth;
+        if (second == chosen)
+            do second = int(between(0, attack::kClassCount)) % attack::kClassCount; while (second == chosen);
+        const double rest = 1.0 - top;
+        const double secondShare = std::min(rest * between(0.55, 0.9), top - 0.03);
+        double weights[attack::kClassCount] = {};
+        double weightSum = 0;
+        for (int c = 0; c < attack::kClassCount; ++c)
+            if (c != chosen && c != second) { weights[c] = between(0.1, 1.0); weightSum += weights[c]; }
+        for (int c = 0; c < attack::kClassCount; ++c) {
+            double v = weights[c] / weightSum * (rest - secondShare);
+            if (c == chosen) v = top;
+            if (c == second) v = secondShare;
+            p.probabilities[std::size_t(c)] = v;
         }
-        p.predictedAttack = p.attackScore >= threshold;
+        p.pickClass();
         predictions.push_back(p);
     }
     return predictions;
@@ -110,12 +174,12 @@ std::vector<Prediction> makePredictions(const std::vector<FlowRecord>& flows)
 ModelInfo makeModelInfo()
 {
     ModelInfo m;
-    m.treeCount = 150;
-    m.maxDepth = 3;
-    m.learningRate = 0.1;
-    m.threshold = 0.5;
-    m.featureImportance = {{"Flow Packets/s", 0.34}, {"Flow Duration", 0.27}, {"Total Fwd Packets", 0.18},
-                           {"Flow Bytes/s", 0.13}, {"Total Backward Packets", 0.08}};
+    m.rounds = 10;          // ml/model_loader.cpp: 10 calls to XGBoosterUpdateOneIter
+    m.maxDepth = 4;         // max_depth = 4
+    m.learningRate = 0.1;   // eta = 0.1
+    m.classCount = attack::kClassCount;
+    m.featureImportance = {{"Flow IAT Max", 0.24}, {"Bwd Packet Length Mean", 0.19}, {"Flow Duration", 0.16},
+                           {"Fwd Packet Length Max", 0.12}, {"Flow Packets/s", 0.09}};
     m.simulated = true;
     return m;
 }
@@ -137,7 +201,10 @@ GraphData buildGraph(const std::vector<FlowRecord>& flows, const std::vector<Pre
     };
 
     for (const FlowRecord& f : flows) {
-        const bool flagged = f.id < predictions.size() && predictions[f.id].predictedAttack;
+        if (f.id >= predictions.size())
+            continue;
+        const Prediction& p = predictions[f.id];
+        const bool flagged = p.isAttack();
 
         NodeData& src = nodeFor(f.sourceIP);
         src.flowCount++;
@@ -161,6 +228,8 @@ GraphData buildGraph(const std::vector<FlowRecord>& flows, const std::vector<Pre
         e.flowCount++;
         (forward ? e.flowsAtoB : e.flowsBtoA)++;
         if (flagged) e.predictedAttackFlows++;
+        e.protocolFlows[f.protocol]++;
+        e.classFlows[std::size_t(p.predictedClass)]++;
         e.flowIds.push_back(f.id);
     }
 
