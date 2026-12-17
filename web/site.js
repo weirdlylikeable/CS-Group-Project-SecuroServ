@@ -1,7 +1,9 @@
 /* SecuroServ — shared header for every page.
    Fills <div id="topnav"> with one button per feature page, plus Sign in
    (or the signed-in name and Sign out, from the session login.html sets).
-   On narrow screens the feature buttons fold into a "Features" menu. */
+   On narrow screens the feature buttons fold into a "Features" menu.
+   Guests (Skip sign-in) get no feature buttons, and links to feature pages on the page they can
+   see are locked: they lead to the sign-in page instead. */
 (function () {
   var PAGES = [
     ['dashboard.html', 'Dashboard'],
@@ -50,7 +52,8 @@
   acct.className = 'acct';
   var session = null;
   try { session = JSON.parse(sessionStorage.getItem('securoserv.session') || 'null'); } catch (err) { session = null; }
-  if (session && session.email) {
+  var member = !!(session && session.email);
+  if (member) {
     var who = document.createElement('span');
     who.className = 'who';
     who.textContent = (session.name || '') + ' · ' + session.email;
@@ -59,12 +62,16 @@
     out.className = 'btn ghost';
     out.textContent = 'Sign out';
     out.addEventListener('click', function () {
-      try { sessionStorage.removeItem('securoserv.session'); } catch (err) {}
+      try { sessionStorage.removeItem('securoserv.session'); sessionStorage.removeItem('securoserv.guest'); } catch (err) {}
       if (window.SSgo) window.SSgo('login.html'); else location.href = 'login.html';
     });
     acct.appendChild(who);
     acct.appendChild(out);
   } else {
+    var guestTag = document.createElement('span');
+    guestTag.className = 'who';
+    guestTag.textContent = 'Guest';
+    acct.appendChild(guestTag);
     var signIn = document.createElement('a');
     signIn.className = 'btn primary';
     signIn.href = 'login.html';
@@ -72,8 +79,21 @@
     acct.appendChild(signIn);
   }
 
-  host.appendChild(nav);
-  host.appendChild(menu);
+  if (member) {
+    host.appendChild(nav);
+    host.appendChild(menu);
+  } else {
+    // Guest: every link to a feature page goes to the sign-in page, which then opens that page.
+    document.querySelectorAll('a[href]').forEach(function (a) {
+      var target = (a.getAttribute('href') || '').split(/[?#]/)[0].toLowerCase();
+      if (!/^[a-z-]+\.html$/.test(target) || target === 'index.html' || target === 'login.html') return;
+      a.href = 'login.html?next=' + encodeURIComponent(target);
+      a.classList.add('locked');
+      a.title = 'Sign in to open';
+      var cta = a.classList.contains('fcard') && a.querySelector('span:last-child');
+      if (cta) cta.textContent = 'Sign in to open →';
+    });
+  }
   host.appendChild(acct);
 
   // Shared type matrix (dashboard.html, confidence.html): rows = dataset label, columns = prediction,
@@ -102,7 +122,7 @@
   // Shared footer: <footer class="foot" id="sitefoot"></footer>
   var foot = document.getElementById('sitefoot');
   if (foot) {
-    var links = [['index.html', 'Home']].concat(PAGES).map(function (p) {
+    var links = [['index.html', 'Home']].concat(member ? PAGES : [['login.html', 'Sign in']]).map(function (p) {
       return '<a href="' + p[0] + '">' + p[1] + '</a>';
     }).join('');
     foot.innerHTML = '<div class="wrap"><nav aria-label="Pages">' + links + '</nav>' +

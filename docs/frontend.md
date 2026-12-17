@@ -105,8 +105,11 @@ How accounts are kept:
   `~/.local/share/SecuroServ Team/SecuroServ/` on Linux). Each account has a random 16-byte salt and a
   PBKDF2-HMAC-SHA256 hash (100,000 iterations, via `QPasswordDigestor` from Qt Network). Passwords are never stored.
 - **Web (`web/login.html`):** the same rules in JavaScript, hashing with the browser's Web Crypto PBKDF2,
-  accounts in that browser's `localStorage` only. A successful sign-in sets a session for the tab and returns to
-  `index.html`, which then shows the name and a Sign out button.
+  accounts in that browser's `localStorage` only. The site opens on the sign-in page. A successful sign-in sets a
+  session for the tab and goes on to the landing page, or to the page the visitor asked for (`?next=`).
+  **Skip sign-in** continues as a guest: guests see the landing page only, with no feature buttons, and any link
+  or address for another page leads back to the sign-in page, which names the page that needs an account.
+  The check runs in `transitions.js` (loaded first on every page); header and locked links are in `site.js`.
 - Wrong email and wrong password give the same message, so the screen doesn't reveal who has an account.
 - Both are prototypes. A real deployment would check accounts on a server (for example the university's single
   sign-on) instead of a local file or the browser. Both screens tell users not to reuse their GIKI portal password.

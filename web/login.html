@@ -93,8 +93,10 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--hot);outline-offset
 .rules li.met{color:#ececec}
 .rules li.met::before{content:"✓"}
 .note{margin-top:28px;padding-top:14px;border-top:1px solid #232327;font-size:13px;color:#8a8a92}
-.demo{margin-top:8px;font-size:13px;color:#8a8a92}
-.demo code{color:#d7d7db;font-size:13px}
+.guest{margin-top:22px;padding-top:18px;border-top:1px solid #232327;display:grid;gap:8px}
+.skip{width:100%;min-height:46px;border-radius:10px;border:1px solid #3a3a40;background:transparent;color:#fff;font-weight:600;font-size:15px;cursor:pointer}
+.skip:hover{border-color:var(--red)}
+.guest span{font-size:13px;color:var(--mute)}
 [hidden]{display:none!important}
 @media (max-width:480px){.rules{grid-template-columns:minmax(0,1fr)}}
 </style>
@@ -115,7 +117,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--hot);outline-offset
           <button class="primary" id="si-btn" type="submit" disabled>Sign in</button>
         </form>
         <p class="switch">New to SecuroServ? <button class="link" type="button" data-go="create">Create an account</button></p>
-        <p class="demo">First time here? Create an account; it is kept only in this browser.</p>
+        <div class="guest"><button class="skip" type="button" id="skip">Skip sign-in</button><span>Continue as a guest to see the landing page only. The dashboard and feature pages need an account.</span></div>
       </section>
 
       <section id="view-create" aria-labelledby="t-create" hidden>
@@ -245,7 +247,7 @@ $('signin').addEventListener('submit',async e=>{
   btn.textContent='Sign in';
   if(r.status==='ok'){
     try{if($('si-remember').checked)localStorage.setItem(LAST,norm($('si-email').value));else localStorage.removeItem(LAST)}catch(e){}
-    try{sessionStorage.setItem(SESSION,JSON.stringify({name:r.name,email:norm($('si-email').value),at:new Date().toISOString()}))}catch(e){}
+    try{sessionStorage.setItem(SESSION,JSON.stringify({name:r.name,email:norm($('si-email').value),at:new Date().toISOString()}));sessionStorage.removeItem('securoserv.guest')}catch(e){}
     setBanner($('si-banner'),'Signed in. Opening SecuroServ…',false);
     // Go on to the page that sent us here (?next=), or the landing page.
     const next=new URLSearchParams(location.search).get('next')||'',dest=/^[a-z-]+\.html([?#][^/]*)?$/i.test(next)?next:'index.html';
@@ -284,7 +286,14 @@ $('create').addEventListener('submit',async e=>{
   show('signin');updateSignIn();
 });
 
+// Skip sign-in: guest, landing page only (transitions.js keeps guests off the other pages)
+$('skip').addEventListener('click',()=>{try{sessionStorage.setItem('securoserv.guest','1')}catch(e){}if(window.SSgo)window.SSgo('index.html');else location.href='index.html'});
+
 // Start
+// Sent here from a page that needs an account? Say which.
+const PAGE_NAMES={'dashboard.html':'the dashboard','traffic.html':'Device traffic','connections.html':'Device connections','intrusions.html':'Intrusion types','brute-force.html':'Brute force and web attacks','confidence.html':'Model confidence'};
+const asked=PAGE_NAMES[(new URLSearchParams(location.search).get('next')||'').split(/[?#]/)[0]];
+if(asked)setBanner($('si-banner'),`Sign in to open ${asked}. Guests can only see the landing page.`,false);
 try{const last=localStorage.getItem(LAST);if(last){$('si-email').value=last;$('si-remember').checked=true}}catch(e){}
 if(!canHash)setBanner($('si-banner'),"This browser can't hash passwords on this page, so sign-in is turned off.",true);
 show(location.hash==='#create'?'create':'signin');

@@ -37,6 +37,10 @@ a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible,[t
 }
 @media (max-width:560px){.acct .who{display:none}.brand{font-size:19px}.brand img{width:32px;height:32px}.top{gap:10px}}
 
+/* Guest view: feature links locked (they lead to the sign-in page) */
+a.locked{opacity:.7}
+.fcard.locked span{color:var(--mute)}
+
 /* ---- Buttons ---- */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:8px;font:600 15px Inter,sans-serif;text-decoration:none;border:0;cursor:pointer;white-space:nowrap}
 .btn.primary{background:var(--red);color:#fff}

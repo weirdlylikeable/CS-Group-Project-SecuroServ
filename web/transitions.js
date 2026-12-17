@@ -7,16 +7,21 @@
    - Other browsers: fades the page out on same-site link clicks, then in on arrival.
    - Prefetches a page when the pointer or focus reaches its link, so it is ready to show.
    window.SSgo(url) navigates with the same effect from script (sign in, sign out).
-   Also the sign-in gate: every page except login.html needs a signed-in session, so the site
-   opens on the sign-in page and goes on to the landing page (or the page asked for). */
+   Also the sign-in gate: the site opens on the sign-in page. A signed-in visitor sees every page;
+   a guest ("Skip sign-in") sees only the landing page; anyone else, or a guest opening any other
+   page, is sent to the sign-in page, which then goes on to the page they asked for. */
 (function () {
   // Sign-in gate. Runs before the page is drawn. The accounts live in this browser, so this
-  // sets the order of the pages; it is not real access control (that needs a server).
+  // sets which pages a visitor is shown; it is not real access control (that needs a server).
   var here = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
-  if (here !== 'login.html') {
-    var signedIn = true;
-    try { signedIn = !!sessionStorage.getItem('securoserv.session'); } catch (err) { /* no storage: let them in */ }
-    if (!signedIn) { location.replace('login.html?next=' + encodeURIComponent(here + location.search + location.hash)); return; }
+  var signedIn = true, guest = false;
+  try {
+    signedIn = !!sessionStorage.getItem('securoserv.session');
+    guest = !signedIn && sessionStorage.getItem('securoserv.guest') === '1';
+  } catch (err) { /* no storage: let them in */ }
+  if (here !== 'login.html' && !signedIn && !(guest && here === 'index.html')) {
+    location.replace('login.html?next=' + encodeURIComponent(here + location.search + location.hash));
+    return;
   }
 
   var ORDER = ['login.html', 'index.html', 'dashboard.html', 'traffic.html', 'connections.html',
