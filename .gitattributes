@@ -1,0 +1,10 @@
+# Store text files with LF line endings in the repository; Git converts them to the
+# right ending for each machine on checkout (CRLF on Windows, LF on Linux/macOS).
+* text=auto
+
+# Never touch binary files
+*.png  binary
+*.jpg  binary
+*.webp binary
+*.ico  binary
+*.exe  binary

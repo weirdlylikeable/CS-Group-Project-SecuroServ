@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SecuroServ Device Traffic</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+<style>
+/* VOICE work: a monitoring screen for one device, exact and sober
+   IDEA a network analyser's traffic graph: sent above the line, received below
+   PICTURE mirrored bars over time, the flagged part of each bar in red
+   COLOUR black ground, light grey sent, mid grey received, red flagged
+   TYPE Archivo 800 + Inter
+   LAYOUT controls and figures, wide chart, then peers beside services; phone stacks */
+.chart-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 20px;align-items:baseline}
+#tfig{min-height:380px;margin-top:8px}
+.two{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;margin-top:18px}
+.peers{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:12px}
+.peers li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:baseline}
+.peers .who{font-weight:600}
+.peers .who small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+.peers .n{font-variant-numeric:tabular-nums;color:#d4d4d8;font-size:14px;white-space:nowrap;text-align:right}
+.peers .bar{grid-column:1/-1}
+.badge{display:inline-block;margin-left:8px;font-size:12px;font-weight:600;color:var(--hot);background:#2a0705;border-radius:999px;padding:1px 8px;white-space:nowrap}
+@media (max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+<link rel="stylesheet" href="transitions.css">
+<script src="transitions.js"></script>
+</head>
+<body>
+<header class="site"><div class="top"><a class="brand" href="index.html"><img src="logo.svg" alt="">SecuroServ</a><div class="topnav" id="topnav"></div></div></header>
+
+<main>
+<section class="band intro">
+  <div class="wrap">
+    <h1>Device traffic</h1>
+    <p class="lead" id="finding">Packets sent and received by one device over time, and how much of it the model flagged.</p>
+    <div class="controls">
+      <label for="device">Device</label>
+      <select id="device"></select>
+      <span class="ctl-label" id="dayLabel">Day</span>
+      <div class="seg" id="days" role="group" aria-labelledby="dayLabel"></div>
+    </div>
+    <div class="stats" id="stats"></div>
+    <p class="sample">Sample data: generated flows laid out like the CIC-IDS2017 capture week.</p>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <div class="panel">
+      <div class="chart-head"><h2 id="chartTitle">Packets over time</h2><span class="sub" id="binNote"></span></div>
+      <div class="legend"><span><i style="background:#d4d4d8"></i>Sent</span><span><i style="background:#6b6b74"></i>Received</span><span><i style="background:#e10600"></i>In flows flagged as attacks</span></div>
+      <div class="fig" id="tfig"><svg id="tsvg" role="img" aria-label="Mirrored bar chart: packets sent above the line, received below, flagged share in red"></svg></div>
+    </div>
+    <div class="two">
+      <div class="panel"><h2>Busiest peers</h2><p class="sub">Who this device exchanged the most packets with.</p><ul class="peers" id="peers"></ul></div>
+      <div class="panel"><h2>Services</h2><p class="sub">Destination ports in this device's flows.</p><div class="scroll"><table id="ports"><thead><tr><th>Service</th><th class="num">Port</th><th class="num">Flows</th><th class="num">Packets</th><th class="num">Flagged</th></tr></thead><tbody></tbody></table></div></div>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="foot" id="sitefoot"></footer>
+
+<script src="site.js"></script>
+<script src="data.js"></script>
+<script>
+{
+const S=window.SS,esc=S.esc,fmt=S.fmt;
+const devSel=document.getElementById('device'),daysEl=document.getElementById('days');
+let ip='192.168.10.50',day=2;
+
+// Device list, grouped, with flow counts
+const count={};S.flows.forEach(f=>{count[f.src]=(count[f.src]||0)+1;count[f.dst]=(count[f.dst]||0)+1});
+const groups=[['internal','Inside the network'],['external','Outside services'],['attacker','Attacker addresses']];
+devSel.innerHTML=groups.map(([z,name])=>`<optgroup label="${name}">`+S.devices.filter(d=>d.zone===z&&count[d.ip]).map(d=>`<option value="${esc(d.ip)}">${esc(d.ip)} · ${esc(d.role)}</option>`).join('')+'</optgroup>').join('');
+devSel.value=ip;
+daysEl.innerHTML=`<button type="button" data-d="-1">Week</button>`+S.days.map((d,i)=>`<button type="button" data-d="${i}">${d.short}</button>`).join('');
+
+const svg=document.getElementById('tsvg');
+let bins=[],labels=[];
+const kfmt=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e4?Math.round(n/1e3)+'k':n>=1e3?(n/1e3).toFixed(1)+'k':String(Math.round(n));
+
+function compute(){
+  const fl=S.flows.filter(f=>(f.src===ip||f.dst===ip)&&(day<0||f.day===day));
+  const week=day<0,n=week?50:60,span=week?60:10;
+  bins=Array.from({length:n},()=>({s:0,r:0,sf:0,rf:0}));
+  let sent=0,recv=0,flagged=0,flagPk=0;const peers={},ports={};
+  fl.forEach(f=>{
+    const out=f.src===ip,s=out?f.fwd:f.bwd,r=out?f.bwd:f.fwd;
+    sent+=s;recv+=r;if(f.pred){flagged++;flagPk+=s+r}
+    const i=week?f.day*10+Math.min(9,Math.floor((f.t-S.start)/60)):Math.min(59,Math.floor((f.t-S.start)/10));
+    if(i>=0&&i<n){bins[i].s+=s;bins[i].r+=r;if(f.pred){bins[i].sf+=s;bins[i].rf+=r}}
+    const peer=out?f.dst:f.src;const P=peers[peer]||(peers[peer]={ip:peer,s:0,r:0,flag:0});P.s+=s;P.r+=r;if(f.pred)P.flag++;
+    const key=f.dport+'/'+f.proto;const Q=ports[key]||(ports[key]={port:f.dport,proto:f.proto,flows:0,pk:0,flag:0});Q.flows++;Q.pk+=s+r;if(f.pred)Q.flag++;
+  });
+  return {fl,sent,recv,flagged,flagPk,peers:Object.values(peers).sort((a,b)=>(b.s+b.r)-(a.s+a.r)),ports:Object.values(ports).sort((a,b)=>b.pk-a.pk),week,span};
+}
+
+function render(){
+  const c=compute(),d=S.device(ip),when=day<0?'over the capture week':'on '+S.days[day].name;
+  [...daysEl.children].forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.d===day)));
+  // Finding
+  let peak=-1,pv=0;bins.forEach((b,i)=>{const v=b.sf+b.rf;if(v>pv){pv=v;peak=i}});
+  const total=c.sent+c.recv;
+  let f=`${ip} (${d.role.toLowerCase()}) sent ${fmt(c.sent)} and received ${fmt(c.recv)} packets ${when}. `;
+  if(!total)f=`${ip} had no traffic ${when}.`;
+  else if(!c.flagged)f+='None of its flows were flagged as attacks.';
+  else{
+    const pt=c.week?`${S.days[Math.floor(peak/10)].name} ${S.clock(S.start+(peak%10)*60)}`:S.clock(S.start+peak*10);
+    f+=`${S.pct(c.flagPk/total)} of those packets were in flows the model flagged, most around ${pt}.`;
+  }
+  document.getElementById('finding').textContent=f;
+  document.getElementById('stats').innerHTML=[
+    [fmt(c.sent),'Packets sent'],[fmt(c.recv),'Packets received'],[fmt(c.fl.length),'Flows'],[fmt(c.peers.length),'Peers'],[fmt(c.flagged),'Flagged flows',c.flagged>0]
+  ].map(([v,l,a])=>`<div class="stat${a?' alert':''}"><b>${v}</b><span>${l}</span></div>`).join('');
+  document.getElementById('chartTitle').textContent=`Packets ${c.week?'per hour, Monday to Friday':'per 10 minutes, '+S.days[day].name+' '+S.days[day].date}`;
+  document.getElementById('binNote').textContent='08:00–18:00 each day';
+  // Peers
+  const top=c.peers.slice(0,7),mx=Math.max(1,...top.map(p=>p.s+p.r));
+  document.getElementById('peers').innerHTML=top.length?top.map(p=>`<li><span class="who">${esc(p.ip)}${p.flag?`<span class="badge">${fmt(p.flag)} flagged</span>`:''}<small>${esc(S.label(p.ip))}</small></span><span class="n">${fmt(p.s+p.r)} packets</span><span class="bar" title="Sent ${fmt(p.s)}, received ${fmt(p.r)}"><i style="width:${(p.s/mx*100).toFixed(1)}%;background:#d4d4d8"></i><i style="width:${(p.r/mx*100).toFixed(1)}%;background:#6b6b74"></i></span></li>`).join(''):'<li>No peers for this selection.</li>';
+  // Ports
+  document.querySelector('#ports tbody').innerHTML=c.ports.slice(0,8).map(q=>`<tr><td>${esc(S.service(q.port))} <span style="color:var(--mute)">${q.proto}</span></td><td class="num">${q.port}</td><td class="num">${fmt(q.flows)}</td><td class="num">${fmt(q.pk)}</td><td class="num${q.flag?' flag':''}">${fmt(q.flag)}</td></tr>`).join('')||'<tr><td colspan="5">No flows for this selection.</td></tr>';
+  draw(c);
+}
+
+function draw(c){
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+  const narrow=W<560,m={l:narrow?38:56,r:10,t:14,b:30},iw=W-m.l-m.r,ih=H-m.t-m.b,mid=m.t+ih/2;
+  const n=bins.length,bw=iw/n,gap=Math.min(2,bw*.2),max=Math.max(1,...bins.map(b=>Math.max(b.s,b.r)));
+  const h=v=>v/max*(ih/2-6);
+  let s='';
+  // gridlines + y labels
+  [1,.5].forEach(k=>{const y1=mid-h(max*k),y2=mid+h(max*k);s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y1}" y2="${y1}" stroke="#1d1d21"/><line x1="${m.l}" x2="${W-m.r}" y1="${y2}" y2="${y2}" stroke="#1d1d21"/>`;
+    s+=`<text x="${m.l-6}" y="${y1+4}" fill="#8a8a92" font-size="12" text-anchor="end">${kfmt(max*k)}</text><text x="${m.l-6}" y="${y2+4}" fill="#8a8a92" font-size="12" text-anchor="end">${kfmt(max*k)}</text>`});
+  bins.forEach((b,i)=>{
+    const x=m.l+i*bw+gap/2,w=Math.max(1,bw-gap);
+    if(b.s){s+=`<rect x="${x.toFixed(1)}" y="${(mid-h(b.s)).toFixed(1)}" width="${w.toFixed(1)}" height="${h(b.s).toFixed(1)}" fill="#d4d4d8"/>`;if(b.sf)s+=`<rect x="${x.toFixed(1)}" y="${(mid-h(b.sf)).toFixed(1)}" width="${w.toFixed(1)}" height="${h(b.sf).toFixed(1)}" fill="#e10600"/>`}
+    if(b.r){s+=`<rect x="${x.toFixed(1)}" y="${mid}" width="${w.toFixed(1)}" height="${h(b.r).toFixed(1)}" fill="#6b6b74"/>`;if(b.rf)s+=`<rect x="${x.toFixed(1)}" y="${mid}" width="${w.toFixed(1)}" height="${h(b.rf).toFixed(1)}" fill="#e10600"/>`}
+  });
+  s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${mid}" y2="${mid}" stroke="#a3a3aa"/>`;
+  s+=`<text x="${m.l+6}" y="${m.t+12}" fill="#d4d4d8" font-size="13" style="paint-order:stroke;stroke:#121214;stroke-width:4px">Sent ↑</text><text x="${m.l+6}" y="${H-m.b-6}" fill="#d4d4d8" font-size="13" style="paint-order:stroke;stroke:#121214;stroke-width:4px">Received ↓</text>`;
+  // x labels
+  if(c.week){S.days.forEach((d,i)=>{const x0=m.l+i*10*bw;if(i)s+=`<line x1="${x0}" x2="${x0}" y1="${m.t}" y2="${H-m.b}" stroke="#2e2e33" stroke-dasharray="3 4"/>`;s+=`<text x="${x0+5*bw}" y="${H-8}" fill="#a3a3aa" font-size="12" text-anchor="middle">${narrow?d.short:d.name}</text>`})}
+  else{for(let hr=0;hr<=10;hr+=narrow?2:1){const x=m.l+hr*6*bw;s+=`<text x="${x}" y="${H-8}" fill="#a3a3aa" font-size="12" text-anchor="${hr===0?'start':hr===10?'end':'middle'}">${S.clock(S.start+hr*60)}</text>`}}
+  svg.innerHTML=s;
+}
+
+devSel.addEventListener('change',()=>{ip=devSel.value;render()});
+daysEl.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;day=+b.dataset.d;render()});
+const ro=new ResizeObserver(()=>draw(compute()));ro.observe(svg);
+render();
+}
+</script>
+</body>
+</html>

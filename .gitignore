@@ -1,0 +1,16 @@
+build/
+out/
+cmake-build-*/
+.vs/
+.vscode/
+*.user
+CMakeLists.txt.user*
+CMakeUserPresets.json
+# Large dataset files stay out of git
+data/*.csv
+!data/sample*.csv
+
+# Unpacked training/validation data used by ml_train (the .csv.gz files in data/ are kept)
+/train.csv
+/VALIDATE.csv
+ml/*.csv
