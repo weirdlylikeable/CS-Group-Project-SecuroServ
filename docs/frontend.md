@@ -81,7 +81,7 @@ ctest --test-dir build --output-on-failure    # runs tests/auth/test_auth.cpp
 | Chart widgets (bar chart, timeline, confusion matrix), drawn with QPainter | `BarChart`, `TimelineChart`, `ConfusionMatrixView` | `src/gui/Charts.cpp` |
 | **Network explorer tab**: graph (ring layout, zoom, pan, drag nodes, protocol menu and labels) | `NetworkGraph`, `NodeItem`, `EdgeItem` | `src/gui/NetworkGraph.cpp`, `NodeItem.cpp`, `EdgeItem.cpp` |
 | Details of the selection, or model scores when nothing is selected | `DetailsPanel` | `src/gui/DetailsPanel.cpp` |
-| Flow records with predicted class, confidence and P(attack) | `FlowTable` | `src/gui/FlowTable.cpp` |
+| Flow records with predicted class, confidence and P(attack) (QTableView + a small model that only holds flow ids) | `FlowTable`, `FlowTableModel` | `src/gui/FlowTable.cpp` |
 | Window, menus, tabs, filter and wiring | `MainWindow` | `src/gui/MainWindow.cpp` |
 | Attack classes, filter, metrics (plain C++, unit-tested) | `attack::`, `FlowFilter`, `Confusion` | `include/common/`, `src/common/FlowFilter.cpp` |
 | Made-up data for now | `demo::` functions | `src/gui/DemoData.cpp` |
@@ -144,15 +144,20 @@ Requirements for those functions, so the GUI can use their output unchanged:
 - The class order must match `include/common/AttackClasses.h` (0 BENIGN, 1 DoS Hulk, 2 DoS GoldenEye,
   3 DoS slowloris, 4 DoS Slowhttptest, 5 Heartbleed).
 - `describeModel()` fills `ModelInfo` (rounds, depth, learning rate, feature importance).
-- The graph is rebuilt from the filtered flows on every filter change (`MainWindow::applyFilter`,
-  using `demo::buildGraph` for now); a real flow processor must fill `protocolFlows` and `classFlows` too.
+- `setData()` calls `prepareFlows()` once, which fills `FlowRecord::minute` and `FlowRecord::labelClass`
+  from the timestamp and label text; filters and charts use those numbers.
+- The graph is rebuilt from the ids of the filtered flows on every filter change (`MainWindow::applyFilter`,
+  using `demo::buildGraph(flows, predictions, ids)` for now); a real flow processor must fill
+  `protocolFlows` and `classFlows` too. The graph draws at most the 60 busiest endpoints
+  (`NetworkGraph::kMaxNodes`) and says how many it left out; details and table cover every flow.
 
 Then add the new `.cpp` files to `GUI_SOURCES` in `CMakeLists.txt` and replace the
 model-overview numbers with `ModelEvaluator` results from the held-out test set.
 
-For full-size CIC-IDS2017 files (hundreds of thousands of rows), swap `QTableWidget` in
-`FlowTable` for `QTableView` with a `QAbstractTableModel`, and consider loading in a
-background thread so the window stays responsive.
+Tested with the full `data/train.csv` (692,703 flows, 9,015 endpoints): loading into the app takes
+about 0.6 s and a filter click 0.1–0.3 s, using about 325 MB (Release build). Reading a CSV that size
+takes about a second, so the CSV reader can run on the main thread at first; move it to a background
+thread if larger files are used.
 
 ## Project webpage (`web/`)
 

@@ -112,9 +112,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     graphTitle->setObjectName("PanelTitle");
     auto* graphHint = new QLabel("Scroll to zoom · drag to pan · click a node or edge");
     graphHint->setObjectName("Muted");
+    m_graphNote = new QLabel();
+    m_graphNote->setObjectName("ScopeLabel");
     m_protocolBox = new QComboBox();
     m_protocolBox->setObjectName("protocolBox");
     m_protocolBox->setToolTip("Show only connections over one protocol");
+    m_protocolBox->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     m_protocolLabels = new QCheckBox("Protocol labels");
     m_protocolLabels->setToolTip("Write the protocol on every connection (hover or click one to see its protocol)");
     auto* resetBtn = new QPushButton("Reset view");
@@ -123,6 +126,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     graphBar->addWidget(graphTitle);
     graphBar->addSpacing(10);
     graphBar->addWidget(graphHint);
+    graphBar->addSpacing(10);
+    graphBar->addWidget(m_graphNote);
     graphBar->addStretch();
     graphBar->addWidget(m_protocolBox);
     graphBar->addWidget(m_protocolLabels);
@@ -247,7 +252,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     });
     connect(m_dashboard, &DashboardPage::endpointClicked, this, [this](const QString& ip) {
         showNetworkExplorer();
-        m_graph->selectNode(ip);
+        if (m_graph->selectNode(ip))
+            return;
+        for (int i = 0; i < int(m_graphData.nodes.size()); ++i)   // not drawn: still show its details
+            if (m_graphData.nodes[std::size_t(i)].ipAddress == ip.toStdString())
+                showNodeDetails(i);
     });
 }
 
@@ -297,6 +306,7 @@ void MainWindow::setData(std::vector<FlowRecord> flows, std::vector<Prediction> 
     m_predictions = std::move(predictions);
     m_model = std::move(model);
     m_filter = FlowFilter();
+    prepareFlows(m_flows);   // minute and label class, once
 
     // Protocol menu: every protocol in the data, most flows first.
     std::map<int, int> protoCount;
@@ -324,25 +334,26 @@ void MainWindow::setFilter(const FlowFilter& filter)
 void MainWindow::applyFilter()
 {
     m_visible.clear();
-    std::vector<FlowRecord> subset;
     std::set<int> protocols;
     int predictedAttacks = 0;
     for (const FlowRecord& f : m_flows) {
         if (f.id >= m_predictions.size() || !m_filter.matches(f, m_predictions[f.id]))
             continue;
         m_visible.push_back(f.id);
-        subset.push_back(f);
         protocols.insert(f.protocol);
         if (m_predictions[f.id].isAttack())
             ++predictedAttacks;
     }
 
     // The graph only shows endpoints and connections that still have flows.
-    // (With the real flow processor, call buildNetworkGraph(subset, predictions) here.)
-    m_graphData = demo::buildGraph(subset, m_predictions);
+    // (With the real flow processor, call buildNetworkGraph(m_flows, m_predictions, m_visible) here.)
+    m_graphData = demo::buildGraph(m_flows, m_predictions, m_visible);
 
     m_header->setStats(int(m_graphData.nodes.size()), int(m_visible.size()), int(protocols.size()), predictedAttacks);
     m_graph->setGraph(m_graphData);
+    m_graphNote->setText(m_graph->hiddenNodeCount()
+        ? QString("%1 busiest of %2 endpoints shown").arg(NetworkGraph::kMaxNodes).arg(QLocale().toString(qulonglong(m_graphData.nodes.size())))
+        : QString());
     m_table->setBaseIds(m_visible, m_filter.isActive() ? QString("Filtered flows") : QString("All flows"));
     m_dashboard->refresh(m_filter);
     syncFilterControls();
@@ -372,7 +383,7 @@ void MainWindow::showOverview()
 
     Confusion conf;
     for (std::size_t id : m_visible)
-        conf.add(attack::classIndex(m_flows[id].originalLabel), m_predictions[id].predictedClass);
+        conf.add(m_flows[id].labelClass, m_predictions[id].predictedClass);
 
     QStringList recall;
     for (int c = 0; c < attack::kClassCount; ++c)
@@ -406,48 +417,58 @@ void MainWindow::showOverview()
         note += QString(" %1 flows have labels the model was not trained on and are left out of the scores.")
                     .arg(conf.unknownLabel);
     m_details->setDetails("Model overview", m_filter.isActive() ? "Filtered flows" : "Nothing selected",
-                          QString("%1 flows shown").arg(m_visible.size()), rows, note, false);
+                          QString("%1 flows shown").arg(QLocale().toString(qulonglong(m_visible.size()))), rows, note, false);
+}
+
+MainWindow::Summary MainWindow::summarise(const std::vector<std::size_t>& ids) const
+{
+    Summary s;
+    for (std::size_t id : ids) {
+        const FlowRecord& f = m_flows[id];
+        const Prediction& p = m_predictions[id];
+        s.protocols[QString::fromStdString(protocolName(f.protocol))]++;
+        s.labels[QString::fromStdString(f.originalLabel)]++;
+        s.predicted[name(p.predictedClass)]++;
+        s.packets += f.totalFwdPackets + f.totalBackwardPackets;
+        s.confidenceSum += p.confidence();
+        s.highestAttack = std::max(s.highestAttack, p.attackProbability());
+    }
+    return s;
 }
 
 void MainWindow::showNodeDetails(int nodeIndex)
 {
     if (nodeIndex < 0 || nodeIndex >= int(m_graphData.nodes.size()))
         return;
-    const NodeData& node = m_graphData.nodes[nodeIndex];
+    const NodeData& node = m_graphData.nodes[std::size_t(nodeIndex)];
     const std::string& ip = node.ipAddress;
 
     std::vector<std::size_t> ids;
-    int connections = 0, asSource = 0, asDest = 0;
-    double highest = 0;
-    std::map<QString, int> protocols, dstPorts, labels, predicted;
-    for (const EdgeSummary& e : m_graphData.edges) {
-        if (e.endpointA != ip && e.endpointB != ip)
-            continue;
-        ++connections;
-        for (std::size_t id : e.flowIds) {
-            ids.push_back(id);
-            const Prediction& p = m_predictions[id];
-            highest = std::max(highest, p.attackProbability());
-            const FlowRecord& f = m_flows[id];
-            protocols[QString::fromStdString(protocolName(f.protocol))]++;
-            labels[QString::fromStdString(f.originalLabel)]++;
-            predicted[name(p.predictedClass)]++;
-            if (f.sourceIP == ip) ++asSource;
-            else { ++asDest; dstPorts[QString::number(f.destinationPort)]++; }
+    int connections = 0;
+    for (const EdgeSummary& e : m_graphData.edges)
+        if (e.endpointA == ip || e.endpointB == ip) {
+            ++connections;
+            ids.insert(ids.end(), e.flowIds.begin(), e.flowIds.end());
         }
-    }
     std::sort(ids.begin(), ids.end());
+    int asSource = 0;
+    std::map<QString, int> portsIn;
+    for (std::size_t id : ids) {
+        if (m_flows[id].sourceIP == ip) ++asSource;
+        else portsIn[QString::number(m_flows[id].destinationPort)]++;
+    }
+    const Summary s = summarise(ids);
 
     DetailsPanel::Rows rows = {
         {"Flows involving", QString::number(node.flowCount)},
         {"Predicted attack", QString("%1 of %2").arg(node.flaggedFlows).arg(node.flowCount)},
-        {"Predicted classes", countSummary(predicted)},
-        {"Highest P(attack)", pct(highest)},
+        {"Predicted classes", countSummary(s.predicted)},
+        {"Highest P(attack)", pct(s.highestAttack)},
         {"Connected to", QString("%1 endpoint%2").arg(connections).arg(connections == 1 ? "" : "s")},
-        {"Connected over", countSummary(protocols)},
-        {"As source / dest.", QString("%1 / %2").arg(asSource).arg(asDest)},
-        {"Ports received on", dstPorts.empty() ? "–" : countSummary(dstPorts)},
-        {"Dataset labels", countSummary(labels)},
+        {"Connected over", countSummary(s.protocols)},
+        {"As source / dest.", QString("%1 / %2").arg(asSource).arg(int(ids.size()) - asSource)},
+        {"Ports received on", countSummary(portsIn)},
+        {"Dataset labels", countSummary(s.labels)},
     };
     const bool flagged = node.flaggedFlows > 0;
     m_details->setDetails("Selected endpoint", QString::fromStdString(ip),
@@ -460,36 +481,25 @@ void MainWindow::showEdgeDetails(int edgeIndex)
 {
     if (edgeIndex < 0 || edgeIndex >= int(m_graphData.edges.size()))
         return;
-    const EdgeSummary& e = m_graphData.edges[edgeIndex];
-
-    std::map<QString, int> protocols, ports, labels, predicted;
-    double confidenceSum = 0;
-    double packets = 0;
-    for (std::size_t id : e.flowIds) {
-        const FlowRecord& f = m_flows[id];
-        const Prediction& p = m_predictions[id];
-        protocols[QString::fromStdString(protocolName(f.protocol))]++;
-        ports[QString::number(f.destinationPort)]++;
-        labels[QString::fromStdString(f.originalLabel)]++;
-        predicted[name(p.predictedClass)]++;
-        packets += f.totalFwdPackets + f.totalBackwardPackets;
-        confidenceSum += p.confidence();
-    }
-    const double meanConfidence = e.flowIds.empty() ? 0.0 : confidenceSum / double(e.flowIds.size());
+    const EdgeSummary& e = m_graphData.edges[std::size_t(edgeIndex)];
+    const Summary s = summarise(e.flowIds);
+    std::map<QString, int> ports;
+    for (std::size_t id : e.flowIds)
+        ports[QString::number(m_flows[id].destinationPort)]++;
     const QString a = QString::fromStdString(e.endpointA);
     const QString b = QString::fromStdString(e.endpointB);
 
     DetailsPanel::Rows rows = {
-        {"Connected over", countSummary(protocols)},
+        {"Connected over", countSummary(s.protocols)},
         {"Flows", QString::number(e.flowCount)},
         {"Predicted attack", QString("%1 of %2").arg(e.predictedAttackFlows).arg(e.flowCount)},
-        {"Predicted classes", countSummary(predicted)},
-        {"Average confidence", pct(meanConfidence)},
+        {"Predicted classes", countSummary(s.predicted)},
+        {"Average confidence", pct(e.flowIds.empty() ? 0.0 : s.confidenceSum / double(e.flowIds.size()))},
         {QString("%1 → %2").arg(a, b), QString::number(e.flowsAtoB)},
         {QString("%1 → %2").arg(b, a), QString::number(e.flowsBtoA)},
         {"Destination ports", countSummary(ports)},
-        {"Packets (total)", QLocale().toString(qlonglong(packets))},
-        {"Dataset labels", countSummary(labels)},
+        {"Packets (total)", QLocale().toString(qlonglong(s.packets))},
+        {"Dataset labels", countSummary(s.labels)},
     };
     const bool flagged = e.predictedAttackFlows > 0;
     m_details->setDetails("Selected connection", QString("%1\n↔ %2").arg(a, b),

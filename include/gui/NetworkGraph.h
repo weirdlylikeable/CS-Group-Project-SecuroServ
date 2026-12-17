@@ -20,7 +20,10 @@ public:
     explicit NetworkGraph(QWidget* parent = nullptr);
     ~NetworkGraph() override;
 
+    // Draws at most maxNodes endpoints (the busiest) so big captures stay quick and readable.
+    static constexpr int kMaxNodes = 60;
     void setGraph(const GraphData& graph);
+    int hiddenNodeCount() const { return m_hidden; }   // endpoints left out of the drawing
     void resetView();
     void selectEdge(int edgeIndex);
     bool selectNode(const QString& ipAddress);   // false if the address is not in the graph
@@ -50,4 +53,5 @@ private:
     bool m_userZoomed = false;
     bool m_userArranged = false;     // a node was dragged; keep the user's layout
     bool m_showProtocols = false;
+    int m_hidden = 0;
 };

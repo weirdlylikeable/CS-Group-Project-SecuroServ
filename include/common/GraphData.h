@@ -22,7 +22,6 @@ struct EdgeSummary {
     std::size_t flowCount{};
     std::size_t flowsAtoB{};          // Direction is kept, even though the edge is drawn undirected
     std::size_t flowsBtoA{};
-    double totalBytes{};              // Only if correctly computed from available fields
     std::size_t predictedAttackFlows{};
     std::map<int, std::size_t> protocolFlows;                 // IANA protocol number -> flows
     std::array<std::size_t, attack::kClassCount> classFlows{}; // predicted class -> flows

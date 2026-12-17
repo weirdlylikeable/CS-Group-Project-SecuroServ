@@ -30,9 +30,9 @@ std::vector<Prediction> makePredictions(const std::vector<FlowRecord>& flows);
 ModelInfo makeModelInfo();
 
 // Stand-in for the flow processor: unique IPs and undirected IP-pair edges, with
-// protocol and predicted-class counts per edge. Works on any subset of flows
-// (ids must index into predictions).
-GraphData buildGraph(const std::vector<FlowRecord>& flows,
-                     const std::vector<Prediction>& predictions);
+// protocol and predicted-class counts per edge, for the flows listed in ids
+// (positions in flows and predictions). Nodes come out sorted by IP.
+GraphData buildGraph(const std::vector<FlowRecord>& flows, const std::vector<Prediction>& predictions,
+                     const std::vector<std::size_t>& ids);
 
 } // namespace demo

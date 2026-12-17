@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <map>
 #include <random>
@@ -137,7 +138,7 @@ std::vector<Prediction> makePredictions(const std::vector<FlowRecord>& flows)
     std::vector<Prediction> predictions;
     predictions.reserve(flows.size());
     for (const FlowRecord& f : flows) {
-        const int truth = std::max(0, attack::classIndex(f.originalLabel));
+        const int truth = std::max(0, attack::classIndex(f.originalLabel));   // before prepareFlows
 
         // 1. Which class does the model pick?
         int chosen = attack::kClassCount - 1;
@@ -186,45 +187,38 @@ ModelInfo makeModelInfo()
     return m;
 }
 
-GraphData buildGraph(const std::vector<FlowRecord>& flows, const std::vector<Prediction>& predictions)
+GraphData buildGraph(const std::vector<FlowRecord>& flows, const std::vector<Prediction>& predictions,
+                     const std::vector<std::size_t>& ids)
 {
+    // Give each IP a number once, then key edges by the two numbers (much faster than string pairs).
     GraphData graph;
-    std::unordered_map<std::string, std::size_t> nodeIndex;
-    std::map<std::pair<std::string, std::string>, std::size_t> edgeIndex;
-
-    auto nodeFor = [&](const std::string& ip) -> NodeData& {
-        auto it = nodeIndex.find(ip);
-        if (it == nodeIndex.end()) {
-            nodeIndex[ip] = graph.nodes.size();
+    std::unordered_map<std::string, std::uint32_t> nodeIndex;
+    std::unordered_map<std::uint64_t, std::size_t> edgeIndex;
+    auto nodeFor = [&](const std::string& ip) -> std::uint32_t {
+        auto [it, added] = nodeIndex.try_emplace(ip, std::uint32_t(graph.nodes.size()));
+        if (added)
             graph.nodes.push_back(NodeData{ip, 0, 0});
-            return graph.nodes.back();
-        }
-        return graph.nodes[it->second];
+        return it->second;
     };
 
-    for (const FlowRecord& f : flows) {
-        if (f.id >= predictions.size())
-            continue;
-        const Prediction& p = predictions[f.id];
+    for (std::size_t id : ids) {
+        const FlowRecord& f = flows[id];
+        const Prediction& p = predictions[id];
         const bool flagged = p.isAttack();
+        const std::uint32_t s = nodeFor(f.sourceIP), d = nodeFor(f.destinationIP);
+        for (std::uint32_t n : {s, d}) {
+            graph.nodes[n].flowCount++;
+            if (flagged) graph.nodes[n].flaggedFlows++;
+        }
 
-        NodeData& src = nodeFor(f.sourceIP);
-        src.flowCount++;
-        if (flagged) src.flaggedFlows++;
-        NodeData& dst = nodeFor(f.destinationIP);
-        dst.flowCount++;
-        if (flagged) dst.flaggedFlows++;
-
-        const bool forward = f.sourceIP < f.destinationIP;
-        const auto key = forward ? std::make_pair(f.sourceIP, f.destinationIP)
-                                 : std::make_pair(f.destinationIP, f.sourceIP);
-        auto it = edgeIndex.find(key);
-        if (it == edgeIndex.end()) {
-            it = edgeIndex.emplace(key, graph.edges.size()).first;
+        const bool forward = f.sourceIP < f.destinationIP;   // endpointA is the smaller IP
+        const std::uint32_t a = forward ? s : d, b = forward ? d : s;
+        auto [it, added] = edgeIndex.try_emplace((std::uint64_t(a) << 32) | b, graph.edges.size());
+        if (added) {
             EdgeSummary e;
-            e.endpointA = key.first;
-            e.endpointB = key.second;
-            graph.edges.push_back(e);
+            e.endpointA = graph.nodes[a].ipAddress;
+            e.endpointB = graph.nodes[b].ipAddress;
+            graph.edges.push_back(std::move(e));
         }
         EdgeSummary& e = graph.edges[it->second];
         e.flowCount++;
@@ -232,12 +226,12 @@ GraphData buildGraph(const std::vector<FlowRecord>& flows, const std::vector<Pre
         if (flagged) e.predictedAttackFlows++;
         e.protocolFlows[f.protocol]++;
         e.classFlows[std::size_t(p.predictedClass)]++;
-        e.flowIds.push_back(f.id);
+        e.flowIds.push_back(id);
     }
 
     // Sorted IPs give a stable circular layout.
     std::sort(graph.nodes.begin(), graph.nodes.end(),
-              [](const NodeData& a, const NodeData& b) { return a.ipAddress < b.ipAddress; });
+              [](const NodeData& x, const NodeData& y) { return x.ipAddress < y.ipAddress; });
     return graph;
 }
 

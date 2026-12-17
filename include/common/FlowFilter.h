@@ -2,11 +2,15 @@
 // FlowFilter: which flows the dashboard, graph and table should show.
 // Set by clicking charts on the dashboard or the protocol menu above the graph.
 // Plain C++ (no Qt) so it can be unit-tested.
+//
+// It reads FlowRecord::minute and FlowRecord::labelClass, so call prepareFlows() once
+// after loading the flows.
 
 #include "common/FlowRecord.h"
 #include "common/Prediction.h"
 
 #include <string>
+#include <vector>
 
 // Minutes since midnight from a flow timestamp, or -1 if there is no time in it.
 // Accepts the formats seen in CIC-IDS2017 files and our demo data, for example
@@ -15,6 +19,9 @@ int minuteOfDay(const std::string& timestamp);
 
 // "09:47" for 587.
 std::string clockText(int minuteOfDay);
+
+// Fill FlowRecord::minute and FlowRecord::labelClass for every flow.
+void prepareFlows(std::vector<FlowRecord>& flows);
 
 struct FlowFilter {
     static constexpr int kAny = -1;
@@ -28,16 +35,23 @@ struct FlowFilter {
 
     bool isActive() const;
     bool hasTime() const { return fromMinute >= 0 && toMinute > fromMinute; }
-    bool matches(const FlowRecord& flow, const Prediction& prediction) const;
 
-    // Short text for the filter bar, e.g. "Predicted DoS Hulk · TCP · 10:40–11:00".
+    // The four parts, separately: the dashboard draws each chart with its own part left out,
+    // so its other bars stay visible and the selected one is highlighted ("cross-filtering").
+    bool timeOk(const FlowRecord& f) const { return !hasTime() || (f.minute >= fromMinute && f.minute < toMinute); }
+    bool predictedOk(const Prediction& p) const
+    {
+        return predictedClass == kAny || (predictedClass == kAnyAttack ? p.isAttack() : p.predictedClass == predictedClass);
+    }
+    bool labelOk(const FlowRecord& f) const { return actualClass == kAny || f.labelClass == actualClass; }
+    bool protocolOk(const FlowRecord& f) const { return protocol == kAny || f.protocol == protocol; }
+    bool matches(const FlowRecord& f, const Prediction& p) const
+    {
+        return timeOk(f) && predictedOk(p) && labelOk(f) && protocolOk(f);
+    }
+
+    // Short text for the filter bar, e.g. "Predicted: DoS Hulk · TCP · 10:40–11:00".
     std::string describe() const;
 
-    // The same filter with one part cleared. A chart is drawn with its own part cleared,
-    // so its other bars stay visible and the selected one is highlighted.
-    FlowFilter withoutPredicted() const { FlowFilter f = *this; f.predictedClass = kAny; return f; }
-    FlowFilter withoutActual() const { FlowFilter f = *this; f.actualClass = kAny; return f; }
-    FlowFilter withoutClasses() const { FlowFilter f = *this; f.predictedClass = f.actualClass = kAny; return f; }
-    FlowFilter withoutProtocol() const { FlowFilter f = *this; f.protocol = kAny; return f; }
     FlowFilter withoutTime() const { FlowFilter f = *this; f.fromMinute = f.toMinute = kAny; return f; }
 };

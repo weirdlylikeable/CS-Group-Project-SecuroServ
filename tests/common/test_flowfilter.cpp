@@ -17,11 +17,12 @@ static int failures = 0;
 
 static FlowRecord flow(const char* label, int protocol, const char* time)
 {
-    FlowRecord f;
-    f.originalLabel = label;
-    f.protocol = protocol;
-    f.timestamp = time;
-    return f;
+    std::vector<FlowRecord> one(1);
+    one[0].originalLabel = label;
+    one[0].protocol = protocol;
+    one[0].timestamp = time;
+    prepareFlows(one);   // fills minute and labelClass, as MainWindow does on load
+    return one[0];
 }
 
 static Prediction predict(int cls)
@@ -85,14 +86,17 @@ int main()
     CHECK(window.matches(hulk, predict(1)));
     window.toMinute = 10 * 60 + 45;   // end is exclusive
     CHECK(!window.matches(hulk, predict(1)));
+    CHECK(!window.withoutTime().hasTime());
 
     FlowFilter cell;   // confusion-matrix cell: labelled Hulk, predicted GoldenEye
     cell.actualClass = 1;
     cell.predictedClass = 2;
     CHECK(cell.matches(hulk, predict(2)));
     CHECK(!cell.matches(hulk, predict(1)));
-    CHECK(!cell.withoutPredicted().matches(dns, predict(2)));
-    CHECK(cell.withoutClasses().matches(dns, predict(0)));
+    CHECK(!cell.labelOk(dns));                 // the parts the dashboard checks separately
+    CHECK(cell.predictedOk(predict(2)) && !cell.predictedOk(predict(0)));
+    CHECK(cell.timeOk(dns) && cell.protocolOk(dns));
+    CHECK(hulk.minute == 10 * 60 + 45 && hulk.labelClass == 1 && dns.labelClass == 0);
 
     FlowFilter combo;
     combo.predictedClass = 1;

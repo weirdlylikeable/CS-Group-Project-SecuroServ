@@ -14,7 +14,8 @@
 //
 // The page only reports clicks; MainWindow owns the filter and calls refresh().
 // Each chart is drawn with its own part of the filter left out, so the other bars stay
-// visible and the selected one is highlighted ("cross-filtering").
+// visible and the selected one is highlighted ("cross-filtering"). One pass over the flows
+// fills every chart.
 
 #include "common/FlowFilter.h"
 #include "common/FlowRecord.h"
@@ -49,11 +50,9 @@ signals:
 private:
     struct Card { QLabel* value; QLabel* detail; };
     Card makeCard(const QString& caption, class QHBoxLayout* into);
-    template <typename Fn> void forEachMatch(const FlowFilter& filter, Fn fn) const;
 
     const std::vector<FlowRecord>* m_flows = nullptr;
     const std::vector<Prediction>* m_predictions = nullptr;
-    std::vector<int> m_minutes;          // minuteOfDay for each flow, worked out once
     std::vector<int> m_protocolOrder;    // protocols in the data, most flows first
     int m_firstMinute = 0, m_bucketCount = 0, m_bucketMinutes = 10;
 

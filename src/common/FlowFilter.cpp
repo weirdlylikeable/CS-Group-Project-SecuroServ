@@ -53,27 +53,17 @@ std::string clockText(int minute)
     return buf;
 }
 
+void prepareFlows(std::vector<FlowRecord>& flows)
+{
+    for (FlowRecord& f : flows) {
+        f.minute = minuteOfDay(f.timestamp);
+        f.labelClass = attack::classIndex(f.originalLabel);
+    }
+}
+
 bool FlowFilter::isActive() const
 {
     return predictedClass != kAny || actualClass != kAny || protocol != kAny || hasTime();
-}
-
-bool FlowFilter::matches(const FlowRecord& flow, const Prediction& prediction) const
-{
-    if (predictedClass == kAnyAttack && !prediction.isAttack())
-        return false;
-    if (predictedClass >= 0 && prediction.predictedClass != predictedClass)
-        return false;
-    if (actualClass >= 0 && attack::classIndex(flow.originalLabel) != actualClass)
-        return false;
-    if (protocol != kAny && flow.protocol != protocol)
-        return false;
-    if (hasTime()) {
-        const int t = minuteOfDay(flow.timestamp);
-        if (t < fromMinute || t >= toMinute)
-            return false;
-    }
-    return true;
 }
 
 std::string FlowFilter::describe() const

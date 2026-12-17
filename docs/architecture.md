@@ -47,6 +47,9 @@ struct FlowRecord {
     double flowPacketsPerSecond{};
 
     std::string originalLabel;
+
+    int minute = -1;          // filled once by prepareFlows(): minutes since midnight
+    int labelClass = -1;      // filled once by prepareFlows(): model class of originalLabel, or -1
 };
 ```
 
@@ -105,7 +108,6 @@ struct EdgeSummary {
     std::string endpointB;
     std::size_t flowCount{};
     std::size_t flowsAtoB{}, flowsBtoA{};
-    double totalBytes{};              // Only if correctly computed from available fields
     std::size_t predictedAttackFlows{};
     std::map<int, std::size_t> protocolFlows;     // protocol number -> flows (6 TCP, 17 UDP, 1 ICMP)
     std::array<std::size_t, 6> classFlows{};      // predicted class -> flows

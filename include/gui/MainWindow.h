@@ -27,6 +27,7 @@
 #include "common/Prediction.h"
 
 #include <QMainWindow>
+#include <map>
 #include <vector>
 
 class DashboardPage;
@@ -68,6 +69,13 @@ private:
     void applyFilter();
     void syncFilterControls();
 
+    // Counts for the details panel over a set of flows (shared by endpoint and connection details).
+    struct Summary {
+        std::map<QString, int> protocols, labels, predicted;
+        double packets = 0, confidenceSum = 0, highestAttack = 0;
+    };
+    Summary summarise(const std::vector<std::size_t>& ids) const;
+
     HeaderBar* m_header;
     DashboardPage* m_dashboard;
     QTabWidget* m_tabs;
@@ -75,6 +83,7 @@ private:
     DetailsPanel* m_details;
     FlowTable* m_table;
     QLabel* m_userLabel;
+    QLabel* m_graphNote;
     QLabel* m_filterText;
     QCheckBox* m_attacksOnly;
     QPushButton* m_clearFilters;

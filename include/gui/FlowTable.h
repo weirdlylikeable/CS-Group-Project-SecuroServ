@@ -3,8 +3,8 @@
 // Shows the flows that pass the dashboard filters; can be narrowed further to the selected
 // node/edge, to predicted attacks, or to flows where the model and the label disagree.
 //
-// Note: QTableWidget is simple to learn but slow above ~50k rows.
-// For full CIC-IDS2017 files, switch to QTableView + QAbstractTableModel.
+// Built on QTableView with a small model (FlowTableModel in FlowTable.cpp) that only keeps a
+// list of flow ids: Qt draws the rows on screen and nothing else, so 700,000 rows stay quick.
 
 #include "common/FlowRecord.h"
 #include "common/Prediction.h"
@@ -12,10 +12,11 @@
 #include <QWidget>
 #include <vector>
 
+class FlowTableModel;
 class QComboBox;
 class QLabel;
 class QPushButton;
-class QTableWidget;
+class QTableView;
 
 class FlowTable : public QWidget {
     Q_OBJECT
@@ -24,7 +25,7 @@ public:
 
     void setFlows(const std::vector<FlowRecord>& flows, const std::vector<Prediction>& predictions);
     // Flows that pass the dashboard filters; description e.g. "All flows" or "Filtered flows".
-    void setBaseIds(const std::vector<std::size_t>& flowIds, const QString& description);
+    void setBaseIds(std::vector<std::size_t> flowIds, const QString& description);
     void setScope(const QString& description, const std::vector<std::size_t>& flowIds);
     void clearScope();
 
@@ -38,7 +39,8 @@ private:
     QLabel* m_countLabel;
     QComboBox* m_filter;
     QPushButton* m_showAll;
-    QTableWidget* m_table;
+    QTableView* m_view;
+    FlowTableModel* m_model;
 
     const std::vector<FlowRecord>* m_flows = nullptr;
     const std::vector<Prediction>* m_predictions = nullptr;

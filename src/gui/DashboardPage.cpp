@@ -122,19 +122,16 @@ void DashboardPage::setData(const std::vector<FlowRecord>* flows, const std::vec
 {
     m_flows = flows;
     m_predictions = predictions;
-    m_minutes.clear();
     m_protocolOrder.clear();
+    m_bucketCount = 0;
     if (!flows)
         return;
 
-    // Times once, and the time axis for the whole data set (so it does not jump when filtering).
+    // Time axis for the whole data set (so it does not jump when filtering) and protocol order.
     int first = 24 * 60, last = -1;
     std::map<int, std::size_t> protoCount;
-    m_minutes.reserve(flows->size());
     for (const FlowRecord& f : *flows) {
-        const int m = minuteOfDay(f.timestamp);
-        m_minutes.push_back(m);
-        if (m >= 0) { first = std::min(first, m); last = std::max(last, m); }
+        if (f.minute >= 0) { first = std::min(first, f.minute); last = std::max(last, f.minute); }
         protoCount[f.protocol]++;
     }
     for (const auto& [proto, n] : protoCount)
@@ -142,10 +139,8 @@ void DashboardPage::setData(const std::vector<FlowRecord>* flows, const std::vec
     std::sort(m_protocolOrder.begin(), m_protocolOrder.end(),
               [&](int a, int b) { return protoCount[a] > protoCount[b]; });
 
-    if (last < 0) {
-        m_bucketCount = 0;
+    if (last < 0)
         return;
-    }
     const int start = first / 60 * 60;
     const int end = (last / 60 + 1) * 60;
     m_bucketMinutes = 60;
@@ -155,48 +150,58 @@ void DashboardPage::setData(const std::vector<FlowRecord>* flows, const std::vec
     m_bucketCount = (end - start + m_bucketMinutes - 1) / m_bucketMinutes;
 }
 
-template <typename Fn>
-void DashboardPage::forEachMatch(const FlowFilter& filter, Fn fn) const
-{
-    // Time is checked against the cached minutes (parsing every timestamp again would be slow).
-    const FlowFilter rest = filter.withoutTime();
-    for (std::size_t i = 0; i < m_flows->size(); ++i) {
-        const FlowRecord& f = (*m_flows)[i];
-        if (f.id >= m_predictions->size())
-            continue;
-        const Prediction& p = (*m_predictions)[f.id];
-        if (filter.hasTime() && (m_minutes[i] < filter.fromMinute || m_minutes[i] >= filter.toMinute))
-            continue;
-        if (!rest.matches(f, p))
-            continue;
-        fn(i, f, p);
-    }
-}
-
 void DashboardPage::refresh(const FlowFilter& filter)
 {
     if (!m_flows || !m_predictions)
         return;
 
-    // ---- Score cards: everything the filter lets through -------------------
-    Confusion conf;
+    // ---- One pass. Each chart counts the flows that pass every part of the filter but its own.
+    Confusion conf, matrix;                       // cards (full filter); matrix (all but the classes)
     double confidenceSum = 0;
     std::size_t shown = 0;
     std::unordered_map<std::string, std::pair<std::size_t, std::size_t>> endpoints;   // ip -> (flows, attacks)
-    forEachMatch(filter, [&](std::size_t, const FlowRecord& f, const Prediction& p) {
-        conf.add(attack::classIndex(f.originalLabel), p.predictedClass);
-        confidenceSum += p.confidence();
-        ++shown;
-        for (const std::string* ip : {&f.sourceIP, &f.destinationIP}) {
-            auto& e = endpoints[*ip];
-            e.first++;
-            if (p.isAttack()) e.second++;
+    QVector<TimelineChart::Bucket> buckets(m_bucketCount);
+    for (int b = 0; b < m_bucketCount; ++b)
+        buckets[b].startMinute = m_firstMinute + b * m_bucketMinutes;
+    std::array<std::size_t, attack::kClassCount> perClass{};
+    std::map<int, std::pair<std::size_t, std::size_t>> perProto;   // protocol -> (flows, attacks)
+
+    for (const FlowRecord& f : *m_flows) {
+        if (f.id >= m_predictions->size())
+            continue;
+        const Prediction& p = (*m_predictions)[f.id];
+        const bool time = filter.timeOk(f), pred = filter.predictedOk(p), label = filter.labelOk(f), proto = filter.protocolOk(f);
+
+        if (pred && label && proto && f.minute >= 0) {                 // timeline: all but time
+            const int b = (f.minute - m_firstMinute) / m_bucketMinutes;
+            if (b >= 0 && b < m_bucketCount)
+                (p.isAttack() ? buckets[b].flagged : buckets[b].benign)++;
         }
-    });
+        if (time && label && proto)                                    // predicted class: all but predicted
+            perClass[std::size_t(p.predictedClass)]++;
+        if (time && pred && label) {                                   // protocol: all but protocol
+            auto& x = perProto[f.protocol];
+            x.first++;
+            if (p.isAttack()) x.second++;
+        }
+        if (time && proto)                                             // matrix: all but the two classes
+            matrix.add(f.labelClass, p.predictedClass);
+        if (time && pred && label && proto) {                          // cards and endpoints: everything
+            conf.add(f.labelClass, p.predictedClass);
+            confidenceSum += p.confidence();
+            ++shown;
+            for (const std::string* ip : {&f.sourceIP, &f.destinationIP}) {
+                auto& e = endpoints[*ip];
+                e.first++;
+                if (p.isAttack()) e.second++;
+            }
+        }
+    }
+
+    // ---- Score cards ---------------------------------------------------------
     std::size_t attackFlows = 0;
     for (int c = 1; c < attack::kClassCount; ++c)
         attackFlows += conf.support(c);
-
     m_accuracy.value->setText(conf.total ? pct(conf.accuracy()) : "–");
     m_accuracy.detail->setText(conf.total ? QString("%1 of %2 flows predicted correctly").arg(num(conf.correct()), num(conf.total))
                                           : QString("No labelled flows in view"));
@@ -211,67 +216,47 @@ void DashboardPage::refresh(const FlowFilter& filter)
     m_confidence.value->setText(shown ? pct(confidenceSum / double(shown), 0) : "–");
     m_confidence.detail->setText("Probability the model gave its chosen class");
 
-    // ---- Timeline: all filters except time --------------------------------
-    QVector<TimelineChart::Bucket> buckets(m_bucketCount);
-    for (int b = 0; b < m_bucketCount; ++b)
-        buckets[b].startMinute = m_firstMinute + b * m_bucketMinutes;
-    forEachMatch(filter.withoutTime(), [&](std::size_t i, const FlowRecord&, const Prediction& p) {
-        const int b = (m_minutes[i] - m_firstMinute) / m_bucketMinutes;
-        if (m_minutes[i] < 0 || b < 0 || b >= m_bucketCount)
-            return;
-        (p.isAttack() ? buckets[b].flagged : buckets[b].benign)++;
-    });
+    // ---- Timeline ------------------------------------------------------------
     m_timeline->setBuckets(buckets, m_bucketMinutes);
     m_timeline->setSelection(filter.hasTime() ? filter.fromMinute : -1, filter.hasTime() ? filter.toMinute : -1);
 
-    // ---- Predicted class: all filters except the predicted class -----------
-    std::array<std::size_t, attack::kClassCount> perClass{};
-    forEachMatch(filter.withoutPredicted(), [&](std::size_t, const FlowRecord&, const Prediction& p) {
-        perClass[std::size_t(p.predictedClass)]++;
-    });
+    // ---- Predicted class -----------------------------------------------------
     QVector<BarChart::Bar> classBars;
     for (int c = 0; c < attack::kClassCount; ++c) {
+        const std::size_t n = perClass[std::size_t(c)];
         BarChart::Bar b;
         b.key = c;
         b.label = QString::fromStdString(attack::className(c));
-        b.total = double(perClass[std::size_t(c)]);
+        b.total = double(n);
         b.color = classColor(c);
-        b.tooltip = QString("%1 flow%2 predicted %3\nClick to show only these")
-                        .arg(num(perClass[std::size_t(c)])).arg(perClass[std::size_t(c)] == 1 ? "" : "s")
-                        .arg(b.label);
+        b.tooltip = QString("%1 flow%2 predicted %3\nClick to show only these").arg(num(n)).arg(n == 1 ? "" : "s").arg(b.label);
         classBars.push_back(b);
     }
     m_classes->setBars(classBars);
     m_classes->setSelectedKey(filter.predictedClass >= 0 ? filter.predictedClass : BarChart::kNone);
 
-    // ---- Protocol: all filters except protocol -----------------------------
-    std::map<int, std::pair<std::size_t, std::size_t>> perProto;
-    forEachMatch(filter.withoutProtocol(), [&](std::size_t, const FlowRecord& f, const Prediction& p) {
-        auto& x = perProto[f.protocol];
-        x.first++;
-        if (p.isAttack()) x.second++;
-    });
+    // ---- Protocol ------------------------------------------------------------
     QVector<BarChart::Bar> protoBars;
     for (int proto : m_protocolOrder) {
+        const auto [n, attacks] = perProto[proto];
         BarChart::Bar b;
         b.key = proto;
         b.label = QString::fromStdString(protocolName(proto));
-        b.total = double(perProto[proto].first);
-        b.flagged = double(perProto[proto].second);
-        b.tooltip = QString("%1: %2 flows, %3 predicted attack\nClick to show only %1")
-                        .arg(b.label, num(perProto[proto].first), num(perProto[proto].second));
+        b.total = double(n);
+        b.flagged = double(attacks);
+        b.tooltip = QString("%1: %2 flows, %3 predicted attack\nClick to show only %1").arg(b.label, num(n), num(attacks));
         protoBars.push_back(b);
     }
     m_protocols->setBars(protoBars);
     m_protocols->setSelectedKey(filter.protocol != FlowFilter::kAny ? filter.protocol : BarChart::kNone);
 
-    // ---- Busiest endpoints: full filter ------------------------------------
+    // ---- Busiest endpoints ---------------------------------------------------
     std::vector<std::pair<std::string, std::pair<std::size_t, std::size_t>>> top(endpoints.begin(), endpoints.end());
-    std::sort(top.begin(), top.end(), [](auto& a, auto& b) {
+    const std::size_t keep = std::min<std::size_t>(7, top.size());
+    std::partial_sort(top.begin(), top.begin() + std::ptrdiff_t(keep), top.end(), [](auto& a, auto& b) {
         return a.second.first != b.second.first ? a.second.first > b.second.first : a.first < b.first;
     });
-    if (top.size() > 7)
-        top.resize(7);
+    top.resize(keep);
     m_endpointIps.clear();
     QVector<BarChart::Bar> endpointBars;
     for (const auto& [ip, counts] : top) {
@@ -287,11 +272,7 @@ void DashboardPage::refresh(const FlowFilter& filter)
     }
     m_endpoints->setBars(endpointBars);
 
-    // ---- Confusion matrix: all filters except the two class filters ---------
-    Confusion matrix;
-    forEachMatch(filter.withoutClasses(), [&](std::size_t, const FlowRecord& f, const Prediction& p) {
-        matrix.add(attack::classIndex(f.originalLabel), p.predictedClass);
-    });
+    // ---- Confusion matrix ----------------------------------------------------
     m_matrix->setMatrix(matrix.cells);
     m_matrix->setSelectedCell(filter.actualClass >= 0 ? filter.actualClass : -1,
                               filter.predictedClass >= 0 ? filter.predictedClass : -1);

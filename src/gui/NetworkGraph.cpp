@@ -45,19 +45,31 @@ void NetworkGraph::setGraph(const GraphData& graph)
     m_scene->clear();          // ...then delete the old items
     m_scene->blockSignals(false);
 
-    const int n = int(graph.nodes.size());
+    // Which endpoints to draw: all of them, or the busiest kMaxNodes (kept in IP order).
+    std::vector<int> shown(graph.nodes.size());
+    for (std::size_t i = 0; i < shown.size(); ++i)
+        shown[i] = int(i);
+    if (int(shown.size()) > kMaxNodes) {
+        std::partial_sort(shown.begin(), shown.begin() + kMaxNodes, shown.end(),
+                          [&](int a, int b) { return graph.nodes[std::size_t(a)].flowCount > graph.nodes[std::size_t(b)].flowCount; });
+        shown.resize(kMaxNodes);
+        std::sort(shown.begin(), shown.end());
+    }
+    m_hidden = int(graph.nodes.size() - shown.size());
+    const int n = int(shown.size());
     if (n == 0)
         return;
 
     // Ring layout: angle = 2*PI*i/N, starting at the top. Positions are set in layoutNodes().
     std::size_t maxNodeFlows = 1;
-    for (const NodeData& node : graph.nodes)
-        maxNodeFlows = std::max(maxNodeFlows, node.flowCount);
+    for (int i : shown)
+        maxNodeFlows = std::max(maxNodeFlows, graph.nodes[std::size_t(i)].flowCount);
 
     QHash<QString, NodeItem*> byIp;
-    for (int i = 0; i < n; ++i) {
-        const NodeData& node = graph.nodes[i];
-        const qreal angle = 2 * M_PI * i / n - M_PI / 2;
+    for (int k = 0; k < n; ++k) {
+        const int i = shown[std::size_t(k)];
+        const NodeData& node = graph.nodes[std::size_t(i)];
+        const qreal angle = 2 * M_PI * k / n - M_PI / 2;
         const QPointF dir(std::cos(angle), std::sin(angle));
         const qreal r = 9 + 11 * std::sqrt(double(node.flowCount) / maxNodeFlows);
 
@@ -70,14 +82,15 @@ void NetworkGraph::setGraph(const GraphData& graph)
 
     std::size_t maxEdgeFlows = 1;
     for (const EdgeSummary& e : graph.edges)
-        maxEdgeFlows = std::max(maxEdgeFlows, e.flowCount);
+        if (byIp.contains(QString::fromStdString(e.endpointA)) && byIp.contains(QString::fromStdString(e.endpointB)))
+            maxEdgeFlows = std::max(maxEdgeFlows, e.flowCount);
 
     for (int i = 0; i < int(graph.edges.size()); ++i) {
         const EdgeSummary& e = graph.edges[i];
         NodeItem* a = byIp.value(QString::fromStdString(e.endpointA));
         NodeItem* b = byIp.value(QString::fromStdString(e.endpointB));
         if (!a || !b)
-            continue;   // edge refers to an unknown endpoint; skip rather than crash
+            continue;   // an endpoint that is not drawn
         EdgeItem::Look look;
         look.width = 1.5 + 6.0 * double(e.flowCount) / maxEdgeFlows;
         look.flows = int(e.flowCount);
