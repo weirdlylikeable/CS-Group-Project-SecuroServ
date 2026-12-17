@@ -60,13 +60,15 @@ foreach(target SecuroServ securoserv_auth)
     endif()
 endforeach()
 
-# ---- ML tools (from the REHMAN branch) ---------------------------------
-# Separate command-line programs, each with its own main(). Off by default so the
-# desktop app builds without XGBoost installed. Turn on with:
+# ---- Command-line tools (REHMAN and usman-ids branches) -----------------
+# Separate programs, each with its own main(). Off by default so the desktop app
+# builds without XGBoost installed. Turn on with:
 #   cmake -S . -B build -DSECUROSERV_BUILD_ML_TOOLS=ON
-# ml_train needs the XGBoost C library (Ubuntu: libxgboost-dev; Windows: vcpkg install xgboost).
-option(SECUROSERV_BUILD_ML_TOOLS "Build the ml/ command-line tools" OFF)
+# csv_check   src/Day1Folder/main.cpp  Day 1 CSV consistency check (reads data/monday.csv)
+# ml_train    needs the XGBoost C library (Ubuntu: libxgboost-dev; Windows: vcpkg install xgboost)
+option(SECUROSERV_BUILD_ML_TOOLS "Build the command-line tools (CSV check and ml/)" OFF)
 if(SECUROSERV_BUILD_ML_TOOLS)
+    add_executable(csv_check src/Day1Folder/main.cpp)
     add_executable(ml_csvparser ml/csvparser.cpp)
     add_executable(ml_csvaggregator ml/csvaggregator.cpp)
     target_include_directories(ml_csvparser PRIVATE ml)
