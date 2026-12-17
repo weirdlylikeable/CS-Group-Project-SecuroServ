@@ -28,15 +28,6 @@
 .reset{min-height:44px}
 .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px;margin-top:18px;align-items:start}
 #hfig{min-height:430px;margin-top:8px}
-.cmx{display:grid;gap:4px;margin-top:14px;font-size:13px}
-.cmx .h{color:var(--mute);font-size:12px;text-align:center;align-self:end;padding:2px;line-height:1.2;hyphens:manual;overflow-wrap:break-word}
-.cmx .rh{color:#d4d4d8;font-size:13px;text-align:right;align-self:center;padding-right:6px;line-height:1.2}
-.cmx button{min-height:40px;border-radius:7px;border:1px solid transparent;background:#16161a;color:var(--dim);font:600 14px Inter,sans-serif;font-variant-numeric:tabular-nums;cursor:pointer;padding:0}
-.cmx button.right{color:#0b0b0c}
-.cmx button.wrong,.cmx button.diag{color:#fff}
-.cmx button:hover{border-color:#d4d4d8}
-.cmx button[aria-pressed=true]{border:2px solid var(--hot)}
-.cmx .rc{color:#d4d4d8;font-size:13px;text-align:center;align-self:center;font-variant-numeric:tabular-nums}
 .ex{list-style:none;margin:14px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
 .ex li{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:14px}
 .ex .meta{display:flex;justify-content:space-between;gap:10px;color:var(--mute);font-size:13px;padding:0}
@@ -112,11 +103,6 @@ const S=window.SS,esc=S.esc,fmt=S.fmt,F=S.flows;
 const cutEl=document.getElementById('cut'),cutOut=document.getElementById('cutOut');
 let C=0.6,cell=null;   // cell: {a,p} category keys ('benign' or a S.cats key)
 
-// Groups for the matrix: benign + each kind of attack
-const G=[{key:'benign',name:'Benign'}].concat(Object.keys(S.cats).map(k=>({key:k,name:S.cats[k].name.replace(' / TCP flooding','')})));
-// Column headers: short, with soft hyphens so long names break cleanly
-const COL={benign:'Benign',dos:'DoS',scan:'Port scan',brute:'Brute force',web:'Web attack',bot:'Botnet',infil:'Infil&shy;tration',heart:'Heart&shy;bleed'};
-const grp=l=>l==='BENIGN'?'benign':S.labelCat[l];
 const right=f=>f.predLabel===f.label;
 
 // Histogram bands 40-100%
@@ -163,24 +149,7 @@ function draw(){
 }
 
 // ---- Confusion matrix by kind of attack ----
-function matrix(){
-  const M={};G.forEach(a=>{M[a.key]={};G.forEach(p=>M[a.key][p.key]=0)});
-  F.forEach(f=>{M[grp(f.label)][grp(f.predLabel)]++});
-  const el=document.getElementById('cm');
-  el.style.gridTemplateColumns=`minmax(5.5em,auto) repeat(${G.length},minmax(0,1fr)) 3.4em`;
-  let h=`<span></span>`+G.map(g=>`<span class="h" title="${esc(g.name)}">${COL[g.key]||esc(g.name)}</span>`).join('')+`<span class="h">Right</span>`;
-  G.forEach(a=>{
-    const row=G.reduce((s,p)=>s+M[a.key][p.key],0);
-    h+=`<span class="rh">${esc(a.name)}</span>`;
-    G.forEach(p=>{const v=M[a.key][p.key],sh=row?v/row:0,on=cell&&cell.a===a.key&&cell.p===p.key;
-      let bg='#16161a',cls='';
-      if(v&&a.key===p.key){const g=Math.round(70+150*sh);bg=`rgb(${g},${g},${g+6})`;cls=sh>.5?'right':'diag'}
-      else if(v){bg=`rgba(225,6,0,${(.3+.7*Math.min(1,Math.sqrt(sh*2))).toFixed(2)})`;cls='wrong'}
-      h+=`<button type="button" class="${cls}" style="background:${bg}" data-a="${a.key}" data-p="${p.key}" aria-pressed="${on}" aria-label="Labelled ${esc(a.name)}, predicted ${esc(p.name)}: ${v} flows">${v?fmt(v):'·'}</button>`});
-    h+=`<span class="rc">${row?S.pct(M[a.key][a.key]/row):'–'}</span>`;
-  });
-  el.innerHTML=h;
-}
+function matrix(){SSmatrix(document.getElementById('cm'),F,cell&&cell.a,cell&&cell.p)}
 document.getElementById('cm').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   cell=cell&&cell.a===b.dataset.a&&cell.p===b.dataset.p?null:{a:b.dataset.a,p:b.dataset.p};matrix();examples();
   if(cell)document.getElementById('exTitle').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})});
@@ -189,8 +158,8 @@ document.getElementById('cm').addEventListener('click',e=>{const b=e.target.clos
 function examples(){
   let list,title,sub;
   if(cell){
-    const an=G.find(g=>g.key===cell.a).name,pn=G.find(g=>g.key===cell.p).name;
-    list=F.filter(f=>grp(f.label)===cell.a&&grp(f.predLabel)===cell.p);
+    const an=S.groupName(cell.a),pn=S.groupName(cell.p);
+    list=F.filter(f=>S.group(f.label)===cell.a&&S.group(f.predLabel)===cell.p);
     title=`Labelled ${an}, predicted ${pn}`;
     sub=`${fmt(list.length)} flow${list.length===1?'':'s'}${list.length>12?'; the 12 least sure are shown':''}. Click the cell again to go back.`;
     list=[...list].sort((a,b)=>a.conf-b.conf).slice(0,12);

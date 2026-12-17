@@ -37,15 +37,6 @@
 .rows .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rows .v{text-align:right;font-variant-numeric:tabular-nums;color:#d4d4d8}
 .rows .bar{height:12px}
-.cmx{display:grid;gap:4px;margin-top:12px;font-size:13px}
-.cmx .h{color:var(--mute);font-size:12px;text-align:center;align-self:end;padding:2px;line-height:1.2;hyphens:manual;overflow-wrap:break-word}
-.cmx .rh{color:#d4d4d8;font-size:13px;text-align:right;align-self:center;padding-right:6px;line-height:1.2}
-.cmx button{min-height:38px;border-radius:7px;border:1px solid transparent;background:#16161a;color:var(--dim);font:600 14px Inter,sans-serif;font-variant-numeric:tabular-nums;cursor:pointer;padding:0}
-.cmx button.right{color:#0b0b0c}
-.cmx button.wrong,.cmx button.diag{color:#fff}
-.cmx button:hover{border-color:#d4d4d8}
-.cmx button[aria-pressed=true]{border:2px solid var(--hot)}
-.cmx .rc{color:#d4d4d8;font-size:13px;text-align:center;align-self:center;font-variant-numeric:tabular-nums}
 td.pa{color:var(--hot);font-weight:600}
 .more{margin-top:14px}
 @media (max-width:1100px){.trio{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.duo{grid-template-columns:minmax(0,1fr)}}
@@ -115,10 +106,6 @@ daysEl.innerHTML=`<button type="button" data-d="-1">Week</button>`+S.days.map((d
 // One filter state for the whole page. Each view is drawn with its own part left out.
 const Q={day:-1,range:null,pred:null,proto:null,ip:null,cell:null,conf:null};
 const abs=f=>f.day*1440+f.t;                       // minutes since Monday 00:00
-const grp=l=>l==='BENIGN'?'benign':S.labelCat[l];
-const G=[{key:'benign',name:'Benign'}].concat(Object.keys(S.cats).map(k=>({key:k,name:S.cats[k].name.replace(' / TCP flooding','')})));
-// Column headers: short, with soft hyphens so long names break cleanly
-const COL={benign:'Benign',dos:'DoS',scan:'Port scan',brute:'Brute force',web:'Web attack',bot:'Botnet',infil:'Infil&shy;tration',heart:'Heart&shy;bleed'};
 const CONF=[{key:'high',name:'90% or more',lo:.9,hi:1.01},{key:'mid',name:'60–90%',lo:.6,hi:.9},{key:'low',name:'Under 60%',lo:0,hi:.6}];
 const colorOf=l=>l==='BENIGN'?'#6b6b74':S.cats[S.labelCat[l]].color;
 
@@ -128,7 +115,7 @@ function pass(f,skip){
   if(skip!=='pred'&&Q.pred&&f.predLabel!==Q.pred)return false;
   if(skip!=='proto'&&Q.proto&&f.proto!==Q.proto)return false;
   if(skip!=='ip'&&Q.ip&&f.src!==Q.ip&&f.dst!==Q.ip)return false;
-  if(skip!=='cell'&&Q.cell&&(grp(f.label)!==Q.cell.a||grp(f.predLabel)!==Q.cell.p))return false;
+  if(skip!=='cell'&&Q.cell&&(S.group(f.label)!==Q.cell.a||S.group(f.predLabel)!==Q.cell.p))return false;
   if(skip!=='conf'&&Q.conf){const c=CONF.find(c=>c.key===Q.conf);if(f.conf<c.lo||f.conf>=c.hi)return false}
   return true;
 }
@@ -203,20 +190,7 @@ function lists(){
   document.getElementById('confNote').textContent=c.length?`${S.pct(unsure.length?unsureWrong/unsure.length:0)} of answers under 60% are wrong, against ${S.pct(sure.length?sureWrong/sure.length:0,1)} of answers at 90% or more. Unsure flows are the ones worth a second look.`:'No flows match.';
 }
 
-function matrix(){
-  const M={};G.forEach(a=>{M[a.key]={};G.forEach(p=>M[a.key][p.key]=0)});
-  sel('cell').forEach(f=>{M[grp(f.label)][grp(f.predLabel)]++});
-  const el=document.getElementById('cm');
-  el.style.gridTemplateColumns=`minmax(5.5em,auto) repeat(${G.length},minmax(0,1fr)) 3.4em`;
-  let h=`<span></span>`+G.map(g=>`<span class="h" title="${esc(g.name)}">${COL[g.key]||esc(g.name)}</span>`).join('')+`<span class="h">Right</span>`;
-  G.forEach(a=>{const row=G.reduce((s,p)=>s+M[a.key][p.key],0);h+=`<span class="rh">${esc(a.name)}</span>`;
-    G.forEach(p=>{const v=M[a.key][p.key],sh=row?v/row:0,on=!!(Q.cell&&Q.cell.a===a.key&&Q.cell.p===p.key);let bg='#16161a',cls='';
-      if(v&&a.key===p.key){const g=Math.round(70+150*sh);bg=`rgb(${g},${g},${g+6})`;cls=sh>.5?'right':'diag'}
-      else if(v){bg=`rgba(225,6,0,${(.3+.7*Math.min(1,Math.sqrt(sh*2))).toFixed(2)})`;cls='wrong'}
-      h+=`<button type="button" class="${cls}" style="background:${bg}" data-a="${a.key}" data-p="${p.key}" aria-pressed="${on}" aria-label="Labelled ${esc(a.name)}, predicted ${esc(p.name)}: ${v} flows">${v?fmt(v):'·'}</button>`});
-    h+=`<span class="rc">${row?S.pct(M[a.key][a.key]/row):'–'}</span>`});
-  el.innerHTML=h;
-}
+function matrix(){SSmatrix(document.getElementById('cm'),sel('cell'),Q.cell&&Q.cell.a,Q.cell&&Q.cell.p)}
 
 // ---- Matching flows ----
 let shown=25;
@@ -233,7 +207,7 @@ function chips(){
   if(Q.pred)c.push(['pred',`Predicted ${S.short(Q.pred)}`]);
   if(Q.proto)c.push(['proto',Q.proto]);
   if(Q.ip)c.push(['ip',`${Q.ip} <a href="connections.html?ip=${encodeURIComponent(Q.ip)}">map</a>`]);
-  if(Q.cell)c.push(['cell',`Labelled ${G.find(g=>g.key===Q.cell.a).name}, predicted ${G.find(g=>g.key===Q.cell.p).name}`]);
+  if(Q.cell)c.push(['cell',`Labelled ${S.groupName(Q.cell.a)}, predicted ${S.groupName(Q.cell.p)}`]);
   if(Q.conf)c.push(['conf',CONF.find(x=>x.key===Q.conf).name]);
   document.getElementById('chips').innerHTML=c.length?c.map(([k,t])=>`<span class="chip">${t}<button type="button" data-x="${k}" aria-label="Remove this filter">×</button></span>`).join('')+(c.length>1?`<button type="button" class="btn ghost" data-x="all">Clear all</button>`:''):'<span class="none">No filters yet: click a bar, a matrix cell or drag across the timeline.</span>';
 }

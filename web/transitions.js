@@ -6,10 +6,21 @@
      slides the right way.
    - Other browsers: fades the page out on same-site link clicks, then in on arrival.
    - Prefetches a page when the pointer or focus reaches its link, so it is ready to show.
-   window.SSgo(url) navigates with the same effect from script (sign in, sign out). */
+   window.SSgo(url) navigates with the same effect from script (sign in, sign out).
+   Also the sign-in gate: every page except login.html needs a signed-in session, so the site
+   opens on the sign-in page and goes on to the landing page (or the page asked for). */
 (function () {
-  var ORDER = ['index.html', 'traffic.html', 'connections.html', 'intrusions.html',
-               'brute-force.html', 'confidence.html', 'login.html'];
+  // Sign-in gate. Runs before the page is drawn. The accounts live in this browser, so this
+  // sets the order of the pages; it is not real access control (that needs a server).
+  var here = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+  if (here !== 'login.html') {
+    var signedIn = true;
+    try { signedIn = !!sessionStorage.getItem('securoserv.session'); } catch (err) { /* no storage: let them in */ }
+    if (!signedIn) { location.replace('login.html?next=' + encodeURIComponent(here + location.search + location.hash)); return; }
+  }
+
+  var ORDER = ['login.html', 'index.html', 'dashboard.html', 'traffic.html', 'connections.html',
+               'intrusions.html', 'brute-force.html', 'confidence.html'];
   var root = document.documentElement;
   var reduce = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   var native = 'CSSViewTransitionRule' in window;   // supports @view-transition

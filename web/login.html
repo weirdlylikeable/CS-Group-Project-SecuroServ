@@ -212,7 +212,7 @@ const show=v=>{
   if(v==='create'){if(!$('cr-email').value&&!checkEmail($('si-email').value))$('cr-email').value=$('si-email').value;updateCreate();$('cr-name').focus()}
   else ($('si-email').value?$('si-pw'):$('si-email')).focus();
 };
-document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.go;try{history.replaceState(null,'',v==='create'?'#create':location.pathname)}catch(e){}show(v)}));
+document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.go;try{history.replaceState(null,'',v==='create'?'#create':location.pathname+location.search)}catch(e){}show(v)}));
 addEventListener('hashchange',()=>show(location.hash==='#create'?'create':'signin'));
 
 document.querySelectorAll('.eye').forEach(b=>b.addEventListener('click',()=>{
@@ -247,7 +247,9 @@ $('signin').addEventListener('submit',async e=>{
     try{if($('si-remember').checked)localStorage.setItem(LAST,norm($('si-email').value));else localStorage.removeItem(LAST)}catch(e){}
     try{sessionStorage.setItem(SESSION,JSON.stringify({name:r.name,email:norm($('si-email').value),at:new Date().toISOString()}))}catch(e){}
     setBanner($('si-banner'),'Signed in. Opening SecuroServ…',false);
-    $('si-pw').value='';if(window.SSgo)window.SSgo('index.html');else location.href='index.html';return;
+    // Go on to the page that sent us here (?next=), or the landing page.
+    const next=new URLSearchParams(location.search).get('next')||'',dest=/^[a-z-]+\.html([?#][^/]*)?$/i.test(next)?next:'index.html';
+    $('si-pw').value='';if(window.SSgo)window.SSgo(dest);else location.href=dest;return;
   }
   $('si-pw').value='';
   if(r.status==='locked'){lockedUntil=r.until;lockedEmail=norm($('si-email').value);tick();if(!lockTimer)lockTimer=setInterval(tick,1000);return}
@@ -278,7 +280,7 @@ $('create').addEventListener('submit',async e=>{
   $('si-email').value=norm($('cr-email').value);$('si-pw').value='';
   ['cr-name','cr-email','cr-pw','cr-confirm'].forEach(id=>$(id).value='');
   setBanner($('cr-banner'),'',false);setBanner($('si-banner'),r.msg,false);
-  try{history.replaceState(null,'',location.pathname)}catch(e){}
+  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
   show('signin');updateSignIn();
 });
 

@@ -76,6 +76,29 @@
   host.appendChild(menu);
   host.appendChild(acct);
 
+  // Shared type matrix (dashboard.html, confidence.html): rows = dataset label, columns = prediction,
+  // by kind of traffic. Cells are buttons with data-a / data-p (group keys); the page handles clicks.
+  window.SSmatrix = function (el, flows, selA, selP) {
+    var S = window.SS, G = S.groups, M = {};
+    G.forEach(function (a) { M[a.key] = {}; G.forEach(function (p) { M[a.key][p.key] = 0; }); });
+    flows.forEach(function (f) { M[S.group(f.label)][S.group(f.predLabel)]++; });
+    el.style.gridTemplateColumns = 'minmax(5.5em,auto) repeat(' + G.length + ',minmax(0,1fr)) 3.4em';
+    var h = '<span></span>' + G.map(function (g) { return '<span class="h" title="' + S.esc(g.name) + '">' + g.short + '</span>'; }).join('') + '<span class="h">Right</span>';
+    G.forEach(function (a) {
+      var row = G.reduce(function (s, p) { return s + M[a.key][p.key]; }, 0);
+      h += '<span class="rh">' + S.esc(a.name) + '</span>';
+      G.forEach(function (p) {
+        var v = M[a.key][p.key], sh = row ? v / row : 0, bg = '#16161a', cls = '';
+        if (v && a.key === p.key) { var g = Math.round(70 + 150 * sh); bg = 'rgb(' + g + ',' + g + ',' + (g + 6) + ')'; cls = sh > .5 ? 'right' : 'diag'; }
+        else if (v) { bg = 'rgba(225,6,0,' + (.3 + .7 * Math.min(1, Math.sqrt(sh * 2))).toFixed(2) + ')'; cls = 'wrong'; }
+        h += '<button type="button" class="' + cls + '" style="background:' + bg + '" data-a="' + a.key + '" data-p="' + p.key + '" aria-pressed="' + (a.key === selA && p.key === selP) +
+             '" aria-label="Labelled ' + S.esc(a.name) + ', predicted ' + S.esc(p.name) + ': ' + v + ' flows">' + (v ? S.fmt(v) : '·') + '</button>';
+      });
+      h += '<span class="rc">' + (row ? S.pct(M[a.key][a.key] / row) : '–') + '</span>';
+    });
+    el.innerHTML = h;
+  };
+
   // Shared footer: <footer class="foot" id="sitefoot"></footer>
   var foot = document.getElementById('sitefoot');
   if (foot) {

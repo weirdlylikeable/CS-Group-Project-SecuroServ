@@ -193,12 +193,22 @@ window.SS = (function () {
             .replace('-Patator', ' brute force');
   }
   function catOf(l) { return l === 'BENIGN' ? null : LABEL_CAT[l]; }
+  // Kinds of traffic for the type matrix: benign + each attack category.
+  // short = column heading (soft hyphens let long names break cleanly).
+  var GROUPS = [{ key: 'benign', name: 'Benign', short: 'Benign' }].concat(Object.keys(CATS).map(function (k) {
+    var shortName = { scan: 'Port scan', brute: 'Brute force', infil: 'Infil&shy;tration', heart: 'Heart&shy;bleed' }[k];
+    var nm = CATS[k].name.replace(' / TCP flooding', '');
+    return { key: k, name: nm, short: shortName || nm };
+  }));
+  function group(l) { return l === 'BENIGN' ? 'benign' : LABEL_CAT[l]; }
+  function groupName(k) { for (var i = 0; i < GROUPS.length; i++) if (GROUPS[i].key === k) return GROUPS[i].name; return k; }
   var PROTOS = { TCP: { dash: '', note: 'solid' }, UDP: { dash: '7 5', note: 'dashed' }, ICMP: { dash: '1.5 4', note: 'dotted' } };
 
   return {
     days: DAYS, start: START, end: END, devices: DEVICES, cats: CATS, labelCat: LABEL_CAT,
     flows: flows, classes: CLASSES, realClasses: REAL_CLASSES, protos: PROTOS,
     model: { name: 'Gradient boosting (XGBoost)', objective: 'multi:softprob', rounds: 10, depth: 4, learningRate: 0.1 },
-    esc: esc, fmt: fmt, pct: pct, clock: clock, service: service, device: device, label: label, short: short, catOf: catOf
+    esc: esc, fmt: fmt, pct: pct, clock: clock, service: service, device: device, label: label, short: short, catOf: catOf,
+    groups: GROUPS, group: group, groupName: groupName
   };
 })();
