@@ -1,22 +1,33 @@
 #include "gui/MainWindow.h"
-#include "gui/Dashboard.h"
+#include "gui/Charts.h"
+#include "gui/DashboardPage.h"
 #include "gui/DemoData.h"
 #include "gui/DetailsPanel.h"
 #include "gui/FlowTable.h"
+#include "gui/HeaderBar.h"
 #include "gui/NetworkGraph.h"
+
+#include "common/Metrics.h"
 
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QKeySequence>
 #include <QLabel>
+#include <QLocale>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QStyle>
+#include <QTabBar>
+#include <QTabWidget>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -36,12 +47,13 @@ QString countSummary(const std::map<QString, int>& counts)
         parts << QString("%1 (%2)").arg(v[i].first).arg(v[i].second);
     if (v.size() > 4)
         parts << QString("+ %1 more").arg(v.size() - 4);
-    return parts.join("\n");
+    return parts.isEmpty() ? QString("–") : parts.join("\n");
 }
 
+QString name(int cls) { return QString::fromStdString(attack::className(cls)); }
+
 const char* kRedMeaning =
-    "Red means at least one flow here got an attack score at or above the gradient-boosting "
-    "model's threshold, so it was classified ATTACK. "
+    "Red means the model predicted an attack class (for example DoS Hulk) for at least one flow here. "
     "It is not confirmation that the connection or host is malicious.";
 }
 
@@ -64,20 +76,47 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     help->addAction("&About SecuroServ", this, &MainWindow::showAbout);
 
     // ---- Areas ---------------------------------------------------------
-    m_dashboard = new Dashboard();
+    m_header = new HeaderBar();
+    m_dashboard = new DashboardPage();
     m_graph = new NetworkGraph();
     m_details = new DetailsPanel();
     m_table = new FlowTable();
 
+    view->addAction("&Dashboard", this, &MainWindow::showDashboard)->setShortcut(QKeySequence("Ctrl+1"));
+    view->addAction("&Network explorer", this, &MainWindow::showNetworkExplorer)->setShortcut(QKeySequence("Ctrl+2"));
+    view->addSeparator();
+    view->addAction("&Clear filters", this, [this] { setFilter(FlowFilter()); })->setShortcut(QKeySequence("Ctrl+Shift+X"));
     view->addAction("&Reset graph view", m_graph, &NetworkGraph::resetView)->setShortcut(QKeySequence("Ctrl+0"));
 
-    // Graph panel: header, view, legend
+    // Filter bar, shared by both tabs
+    auto* filterBar = new QFrame();
+    filterBar->setObjectName("FilterBar");
+    auto* filterCaption = new QLabel("Filters");
+    filterCaption->setObjectName("FilterCaption");
+    m_filterText = new QLabel();
+    m_filterText->setObjectName("FilterText");
+    m_attacksOnly = new QCheckBox("Predicted attacks only");
+    m_clearFilters = new QPushButton("Clear filters");
+    auto* fb = new QHBoxLayout(filterBar);
+    fb->setContentsMargins(20, 8, 20, 8);
+    fb->setSpacing(12);
+    fb->addWidget(filterCaption);
+    fb->addWidget(m_filterText, 1);
+    fb->addWidget(m_attacksOnly);
+    fb->addWidget(m_clearFilters);
+
+    // Graph panel: header (protocol menu, labels, reset), view, legend
     auto* graphPanel = new QFrame();
     graphPanel->setObjectName("Panel");
     auto* graphTitle = new QLabel("Network topology");
     graphTitle->setObjectName("PanelTitle");
     auto* graphHint = new QLabel("Scroll to zoom · drag to pan · click a node or edge");
     graphHint->setObjectName("Muted");
+    m_protocolBox = new QComboBox();
+    m_protocolBox->setObjectName("protocolBox");
+    m_protocolBox->setToolTip("Show only connections over one protocol");
+    m_protocolLabels = new QCheckBox("Protocol labels");
+    m_protocolLabels->setToolTip("Write the protocol on every connection (hover or click one to see its protocol)");
     auto* resetBtn = new QPushButton("Reset view");
     connect(resetBtn, &QPushButton::clicked, m_graph, &NetworkGraph::resetView);
     auto* graphBar = new QHBoxLayout();
@@ -85,13 +124,16 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     graphBar->addSpacing(10);
     graphBar->addWidget(graphHint);
     graphBar->addStretch();
+    graphBar->addWidget(m_protocolBox);
+    graphBar->addWidget(m_protocolLabels);
     graphBar->addWidget(resetBtn);
 
     auto* legend = new QLabel(
-        "<span style='color:#e10600;font-weight:700'>━━</span>&nbsp; contains flows flagged ATTACK "
+        "<span style='color:#e10600;font-weight:700'>━━</span>&nbsp; predicted attack "
         "(not confirmed malicious) &nbsp;&nbsp;"
-        "<span style='color:#5a5a62;font-weight:700'>━━</span>&nbsp; no flagged flows &nbsp;&nbsp;"
-        "Line width = number of flows · Node size = flows involving the endpoint");
+        "<span style='color:#5a5a62;font-weight:700'>━━</span>&nbsp; predicted benign &nbsp;&nbsp;│&nbsp;&nbsp; "
+        "Line style = protocol: <b>━━</b> TCP &nbsp;<b>╍╍</b> UDP &nbsp;<b>┈┈</b> ICMP &nbsp;<b>─·─</b> other "
+        "&nbsp;&nbsp;│&nbsp;&nbsp; Width = flows · Node size = flows involving the endpoint");
     legend->setObjectName("Legend");
     legend->setWordWrap(true);
 
@@ -115,19 +157,40 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     split->addWidget(m_table);
     split->setStretchFactor(0, 3);
     split->setStretchFactor(1, 2);
-    split->setSizes({560, 250});
+    split->setSizes({540, 250});
     split->setChildrenCollapsible(false);
+
+    auto* explorer = new QWidget();
+    auto* explorerLayout = new QVBoxLayout(explorer);
+    explorerLayout->setContentsMargins(12, 12, 12, 8);
+    explorerLayout->addWidget(split);
+
+    auto* dashScroll = new QScrollArea();
+    dashScroll->setObjectName("DashScroll");
+    dashScroll->setWidgetResizable(true);
+    dashScroll->setFrameShape(QFrame::NoFrame);
+    auto* dashHolder = new QWidget();
+    dashHolder->setObjectName("DashHolder");
+    auto* dashLayout = new QVBoxLayout(dashHolder);
+    dashLayout->setContentsMargins(12, 12, 12, 12);
+    dashLayout->addWidget(m_dashboard);
+    dashScroll->setWidget(dashHolder);
+
+    m_tabs = new QTabWidget();
+    m_tabs->setObjectName("MainTabs");
+    m_tabs->setDocumentMode(true);
+    m_tabs->tabBar()->setDrawBase(false);
+    m_tabs->addTab(dashScroll, "Dashboard");
+    m_tabs->addTab(explorer, "Network explorer");
 
     auto* central = new QWidget();
     central->setObjectName("Central");
     auto* layout = new QVBoxLayout(central);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-    layout->addWidget(m_dashboard);
-    auto* body = new QVBoxLayout();
-    body->setContentsMargins(12, 12, 12, 8);
-    body->addWidget(split);
-    layout->addLayout(body, 1);
+    layout->addWidget(m_header);
+    layout->addWidget(filterBar);
+    layout->addWidget(m_tabs, 1);
     setCentralWidget(central);
 
     statusBar()->showMessage("Educational prototype · not a production intrusion-detection system");
@@ -140,6 +203,52 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     connect(m_graph, &NetworkGraph::edgeClicked, this, &MainWindow::showEdgeDetails);
     connect(m_graph, &NetworkGraph::selectionCleared, this, &MainWindow::showOverview);
     connect(m_table, &FlowTable::scopeCleared, this, [this] { m_graph->scene()->clearSelection(); });
+    connect(m_protocolLabels, &QCheckBox::toggled, m_graph, &NetworkGraph::setShowProtocolLabels);
+
+    connect(m_clearFilters, &QPushButton::clicked, this, [this] { setFilter(FlowFilter()); });
+    connect(m_attacksOnly, &QCheckBox::toggled, this, [this](bool on) {
+        FlowFilter f = m_filter;
+        if (on) f.predictedClass = FlowFilter::kAnyAttack;
+        else if (f.predictedClass == FlowFilter::kAnyAttack) f.predictedClass = FlowFilter::kAny;
+        setFilter(f);
+    });
+    connect(m_protocolBox, &QComboBox::activated, this, [this](int index) {
+        FlowFilter f = m_filter;
+        f.protocol = m_protocolBox->itemData(index).toInt();
+        setFilter(f);
+    });
+
+    // Dashboard clicks: clicking the selected item again removes that part of the filter.
+    connect(m_dashboard, &DashboardPage::predictedClassClicked, this, [this](int cls) {
+        FlowFilter f = m_filter;
+        f.predictedClass = f.predictedClass == cls ? FlowFilter::kAny : cls;
+        setFilter(f);
+    });
+    connect(m_dashboard, &DashboardPage::protocolClicked, this, [this](int proto) {
+        FlowFilter f = m_filter;
+        f.protocol = f.protocol == proto ? FlowFilter::kAny : proto;
+        setFilter(f);
+    });
+    connect(m_dashboard, &DashboardPage::timeRangeSelected, this, [this](int from, int to) {
+        FlowFilter f = m_filter;
+        f.fromMinute = from;
+        f.toMinute = to;
+        setFilter(f);
+    });
+    connect(m_dashboard, &DashboardPage::timeRangeCleared, this, [this] { setFilter(m_filter.withoutTime()); });
+    connect(m_dashboard, &DashboardPage::cellClicked, this, [this](int actual, int predicted) {
+        FlowFilter f = m_filter;
+        const bool same = f.actualClass == actual && f.predictedClass == predicted;
+        f.actualClass = same ? FlowFilter::kAny : actual;
+        f.predictedClass = same ? FlowFilter::kAny : predicted;
+        setFilter(f);
+        if (!same)
+            showNetworkExplorer();   // the flows are listed in the table there
+    });
+    connect(m_dashboard, &DashboardPage::endpointClicked, this, [this](const QString& ip) {
+        showNetworkExplorer();
+        m_graph->selectNode(ip);
+    });
 }
 
 void MainWindow::setSignedInUser(const QString& name, const QString& email)
@@ -148,14 +257,16 @@ void MainWindow::setSignedInUser(const QString& name, const QString& email)
                                          : QString("Signed in as %1 (%2)  ").arg(name.toHtmlEscaped(), email));
 }
 
+void MainWindow::showDashboard() { m_tabs->setCurrentIndex(0); }
+void MainWindow::showNetworkExplorer() { m_tabs->setCurrentIndex(1); }
+
 void MainWindow::loadDemoData()
 {
     auto flows = demo::makeFlows();
     auto predictions = demo::makePredictions(flows);
-    auto graph = demo::buildGraph(flows, predictions);
     m_demo = true;
-    setData(std::move(flows), std::move(predictions), std::move(graph), demo::makeModelInfo(),
-            "Demo data · made-up flows in CIC-IDS2017 style · gradient boosting (simulated)");
+    setData(std::move(flows), std::move(predictions), demo::makeModelInfo(),
+            "Demo data · made-up flows for Wednesday 5 July 2017 in CIC-IDS2017 style · six-class model output simulated");
 }
 
 void MainWindow::openCsv()
@@ -166,61 +277,107 @@ void MainWindow::openCsv()
         return;
 
     // INTEGRATION POINT — when the data and ML modules are ready:
-    //   auto flows = loadFlows(path.toStdString());          // CsvReader
-    //   auto predictions = predictFlows(m_trainedModel, flows);   // XGBoost model in ml/ (interface to be agreed)
-    //   auto graph = buildNetworkGraph(flows, predictions);   // FlowProcessor (fills flagged counts)
+    //   auto flows = loadFlows(path.toStdString());               // CSV reader
+    //   auto predictions = predictFlows(m_trainedModel, flows);   // XGBoost model in ml/: one
+    //                                                             //   probability per class per flow
     //   m_demo = false;
-    //   setData(std::move(flows), std::move(predictions), std::move(graph),
-    //           describeModel(m_trainedModel), QFileInfo(path).fileName());
+    //   setData(std::move(flows), std::move(predictions), describeModel(m_trainedModel),
+    //           QFileInfo(path).fileName());
     QMessageBox::information(this, "CSV reader not connected yet",
-        QString("Selected: %1\n\nThe CSV reader (src/data/CsvReader.cpp) is not connected to the "
-                "interface yet, so the demo data stays on screen.\n\nSee MainWindow::openCsv() for "
-                "where to call loadFlows(), predictFlows() and buildNetworkGraph().")
+        QString("Selected: %1\n\nThe CSV reader is not connected to the interface yet, so the demo "
+                "data stays on screen.\n\nSee MainWindow::openCsv() for where to call loadFlows() "
+                "and predictFlows().")
             .arg(QFileInfo(path).fileName()));
 }
 
 void MainWindow::setData(std::vector<FlowRecord> flows, std::vector<Prediction> predictions,
-                         GraphData graph, ModelInfo model, const QString& sourceDescription)
+                         ModelInfo model, const QString& sourceDescription)
 {
     m_flows = std::move(flows);
     m_predictions = std::move(predictions);
-    m_graphData = std::move(graph);
     m_model = std::move(model);
+    m_filter = FlowFilter();
 
-    std::set<int> protocols;
-    int flagged = 0;
+    // Protocol menu: every protocol in the data, most flows first.
+    std::map<int, int> protoCount;
     for (const FlowRecord& f : m_flows)
-        protocols.insert(f.protocol);
-    for (const Prediction& p : m_predictions)
-        if (p.predictedAttack)
-            ++flagged;
+        protoCount[f.protocol]++;
+    std::vector<std::pair<int, int>> protos(protoCount.begin(), protoCount.end());
+    std::sort(protos.begin(), protos.end(), [](auto& a, auto& b) { return a.second > b.second; });
+    m_protocolBox->clear();
+    m_protocolBox->addItem("All protocols", FlowFilter::kAny);
+    for (const auto& [proto, n] : protos)
+        m_protocolBox->addItem(QString("%1 (%2 flows)").arg(QString::fromStdString(protocolName(proto))).arg(n), proto);
 
-    m_dashboard->setSource(sourceDescription);
-    m_dashboard->setStats(int(m_graphData.nodes.size()), int(m_flows.size()), int(protocols.size()), flagged);
-    m_graph->setGraph(m_graphData);
+    m_header->setSource(sourceDescription);
     m_table->setFlows(m_flows, m_predictions);
+    m_dashboard->setData(&m_flows, &m_predictions);
+    applyFilter();
+}
+
+void MainWindow::setFilter(const FlowFilter& filter)
+{
+    m_filter = filter;
+    applyFilter();
+}
+
+void MainWindow::applyFilter()
+{
+    m_visible.clear();
+    std::vector<FlowRecord> subset;
+    std::set<int> protocols;
+    int predictedAttacks = 0;
+    for (const FlowRecord& f : m_flows) {
+        if (f.id >= m_predictions.size() || !m_filter.matches(f, m_predictions[f.id]))
+            continue;
+        m_visible.push_back(f.id);
+        subset.push_back(f);
+        protocols.insert(f.protocol);
+        if (m_predictions[f.id].isAttack())
+            ++predictedAttacks;
+    }
+
+    // The graph only shows endpoints and connections that still have flows.
+    // (With the real flow processor, call buildNetworkGraph(subset, predictions) here.)
+    m_graphData = demo::buildGraph(subset, m_predictions);
+
+    m_header->setStats(int(m_graphData.nodes.size()), int(m_visible.size()), int(protocols.size()), predictedAttacks);
+    m_graph->setGraph(m_graphData);
+    m_table->setBaseIds(m_visible, m_filter.isActive() ? QString("Filtered flows") : QString("All flows"));
+    m_dashboard->refresh(m_filter);
+    syncFilterControls();
     showOverview();
+}
+
+void MainWindow::syncFilterControls()
+{
+    const QString text = QString::fromStdString(m_filter.describe());
+    m_filterText->setText(text.isEmpty() ? "None — click a chart on the dashboard, or pick a protocol above the graph"
+                                         : text);
+    m_filterText->setProperty("active", m_filter.isActive());
+    m_filterText->style()->unpolish(m_filterText);
+    m_filterText->style()->polish(m_filterText);
+    m_clearFilters->setEnabled(m_filter.isActive());
+
+    const QSignalBlocker b1(m_attacksOnly);
+    m_attacksOnly->setChecked(m_filter.predictedClass == FlowFilter::kAnyAttack);
+    const QSignalBlocker b2(m_protocolBox);
+    const int i = m_protocolBox->findData(m_filter.protocol);
+    m_protocolBox->setCurrentIndex(i >= 0 ? i : 0);
 }
 
 void MainWindow::showOverview()
 {
     m_table->clearScope();
 
-    // Confusion matrix of predictions against the dataset's own labels.
-    int tp = 0, fp = 0, fn = 0, tn = 0;
-    for (const FlowRecord& f : m_flows) {
-        if (f.id >= m_predictions.size())
-            continue;
-        const bool actual = f.originalLabel != "BENIGN";
-        const bool predicted = m_predictions[f.id].predictedAttack;
-        if (actual && predicted) ++tp;
-        else if (!actual && predicted) ++fp;
-        else if (actual && !predicted) ++fn;
-        else ++tn;
-    }
-    const double precision = (tp + fp) ? double(tp) / (tp + fp) : 0.0;
-    const double recall = (tp + fn) ? double(tp) / (tp + fn) : 0.0;
-    const double f1 = (precision + recall) > 0 ? 2 * precision * recall / (precision + recall) : 0.0;
+    Confusion conf;
+    for (std::size_t id : m_visible)
+        conf.add(attack::classIndex(m_flows[id].originalLabel), m_predictions[id].predictedClass);
+
+    QStringList recall;
+    for (int c = 0; c < attack::kClassCount; ++c)
+        if (conf.support(c) > 0)
+            recall << QString("%1 %2").arg(shortClassName(c), pct(conf.recall(c)));
     QStringList top;
     for (std::size_t i = 0; i < m_model.featureImportance.size() && i < 3; ++i)
         top << QString("%1 (%2)").arg(QString::fromStdString(m_model.featureImportance[i].first),
@@ -228,24 +385,28 @@ void MainWindow::showOverview()
 
     DetailsPanel::Rows rows = {
         {"Classifier", QString::fromStdString(m_model.name)},
-        {"Trees", QString("%1, depth %2").arg(m_model.treeCount).arg(m_model.maxDepth)},
+        {"Output", "One probability per class;\nthe highest one wins"},
+        {"Classes", "BENIGN, Hulk, GoldenEye,\nslowloris, Slowhttptest,\nHeartbleed"},
+        {"Trees", QString("%1 rounds × %2 classes\n= %3 trees, depth %4")
+                      .arg(m_model.rounds).arg(m_model.classCount).arg(m_model.treeCount()).arg(m_model.maxDepth)},
         {"Learning rate", QString::number(m_model.learningRate, 'g', 3)},
-        {"Threshold", QString("Score ≥ %1 is ATTACK").arg(m_model.threshold, 0, 'f', 2)},
-        {"Precision", pct(precision)},
-        {"Recall", pct(recall)},
-        {"F1 score", QString::number(f1, 'f', 3)},
-        {"Attacks caught", QString::number(tp)},
-        {"False alarms", QString::number(fp)},
-        {"Missed attacks", QString::number(fn)},
-        {"Correctly benign", QString::number(tn)},
+        {"Accuracy", conf.total ? pct(conf.accuracy()) : "–"},
+        {"Macro F1", conf.total ? QString::number(conf.macroF1(), 'f', 3) : "–"},
+        {"Recall by class", recall.isEmpty() ? "–" : recall.join("\n")},
+        {"False alarms", QString::number(conf.falseAlarms())},
+        {"Missed attacks", QString::number(conf.missedAttacks())},
+        {"Wrong attack type", QString::number(conf.wrongAttackType())},
         {"Top features", top.isEmpty() ? "–" : top.join("\n")},
     };
-    const QString note = m_demo
-        ? "Demo numbers are simulated, not measured. Replace them with ModelEvaluator results "
-          "from the held-out test set. Click a node or edge to inspect it."
+    QString note = m_demo
+        ? "Demo predictions are simulated, not measured. Training settings are the real ones from "
+          "ml/model_loader.cpp. Click a node or edge to inspect it."
         : "Scores compare predictions with the CSV's labels. Click a node or edge to inspect it.";
-    m_details->setDetails("Model overview", "Nothing selected",
-                          QString("%1 flows classified").arg(m_flows.size()), rows, note, false);
+    if (conf.unknownLabel)
+        note += QString(" %1 flows have labels the model was not trained on and are left out of the scores.")
+                    .arg(conf.unknownLabel);
+    m_details->setDetails("Model overview", m_filter.isActive() ? "Filtered flows" : "Nothing selected",
+                          QString("%1 flows shown").arg(m_visible.size()), rows, note, false);
 }
 
 void MainWindow::showNodeDetails(int nodeIndex)
@@ -258,17 +419,19 @@ void MainWindow::showNodeDetails(int nodeIndex)
     std::vector<std::size_t> ids;
     int connections = 0, asSource = 0, asDest = 0;
     double highest = 0;
-    std::map<QString, int> protocols, dstPorts, labels;
+    std::map<QString, int> protocols, dstPorts, labels, predicted;
     for (const EdgeSummary& e : m_graphData.edges) {
         if (e.endpointA != ip && e.endpointB != ip)
             continue;
         ++connections;
         for (std::size_t id : e.flowIds) {
             ids.push_back(id);
-            highest = std::max(highest, m_predictions[id].attackScore);
+            const Prediction& p = m_predictions[id];
+            highest = std::max(highest, p.attackProbability());
             const FlowRecord& f = m_flows[id];
             protocols[QString::fromStdString(protocolName(f.protocol))]++;
             labels[QString::fromStdString(f.originalLabel)]++;
+            predicted[name(p.predictedClass)]++;
             if (f.sourceIP == ip) ++asSource;
             else { ++asDest; dstPorts[QString::number(f.destinationPort)]++; }
         }
@@ -277,11 +440,12 @@ void MainWindow::showNodeDetails(int nodeIndex)
 
     DetailsPanel::Rows rows = {
         {"Flows involving", QString::number(node.flowCount)},
-        {"Flagged ATTACK", QString("%1 of %2").arg(node.flaggedFlows).arg(node.flowCount)},
-        {"Highest score", QString::number(highest, 'f', 2)},
+        {"Predicted attack", QString("%1 of %2").arg(node.flaggedFlows).arg(node.flowCount)},
+        {"Predicted classes", countSummary(predicted)},
+        {"Highest P(attack)", pct(highest)},
         {"Connected to", QString("%1 endpoint%2").arg(connections).arg(connections == 1 ? "" : "s")},
+        {"Connected over", countSummary(protocols)},
         {"As source / dest.", QString("%1 / %2").arg(asSource).arg(asDest)},
-        {"Protocols", countSummary(protocols)},
         {"Ports received on", dstPorts.empty() ? "–" : countSummary(dstPorts)},
         {"Dataset labels", countSummary(labels)},
     };
@@ -298,31 +462,32 @@ void MainWindow::showEdgeDetails(int edgeIndex)
         return;
     const EdgeSummary& e = m_graphData.edges[edgeIndex];
 
-    std::map<QString, int> protocols, ports, labels;
-    double highest = 0, total = 0;
+    std::map<QString, int> protocols, ports, labels, predicted;
+    double confidenceSum = 0;
     double packets = 0;
     for (std::size_t id : e.flowIds) {
         const FlowRecord& f = m_flows[id];
+        const Prediction& p = m_predictions[id];
         protocols[QString::fromStdString(protocolName(f.protocol))]++;
         ports[QString::number(f.destinationPort)]++;
         labels[QString::fromStdString(f.originalLabel)]++;
+        predicted[name(p.predictedClass)]++;
         packets += f.totalFwdPackets + f.totalBackwardPackets;
-        highest = std::max(highest, m_predictions[id].attackScore);
-        total += m_predictions[id].attackScore;
+        confidenceSum += p.confidence();
     }
-    const double mean = e.flowIds.empty() ? 0.0 : total / double(e.flowIds.size());
+    const double meanConfidence = e.flowIds.empty() ? 0.0 : confidenceSum / double(e.flowIds.size());
     const QString a = QString::fromStdString(e.endpointA);
     const QString b = QString::fromStdString(e.endpointB);
 
     DetailsPanel::Rows rows = {
+        {"Connected over", countSummary(protocols)},
         {"Flows", QString::number(e.flowCount)},
-        {"Flagged ATTACK", QString("%1 of %2").arg(e.predictedAttackFlows).arg(e.flowCount)},
-        {"Highest score", QString::number(highest, 'f', 2)},
-        {"Average score", QString::number(mean, 'f', 2)},
+        {"Predicted attack", QString("%1 of %2").arg(e.predictedAttackFlows).arg(e.flowCount)},
+        {"Predicted classes", countSummary(predicted)},
+        {"Average confidence", pct(meanConfidence)},
         {QString("%1 → %2").arg(a, b), QString::number(e.flowsAtoB)},
         {QString("%1 → %2").arg(b, a), QString::number(e.flowsBtoA)},
         {"Destination ports", countSummary(ports)},
-        {"Protocols", countSummary(protocols)},
         {"Packets (total)", QLocale().toString(qlonglong(packets))},
         {"Dataset labels", countSummary(labels)},
     };
@@ -340,16 +505,19 @@ void MainWindow::selectFirstFlaggedEdge()
         if (m_graphData.edges[i].predictedAttackFlows > 0 &&
             (best < 0 || m_graphData.edges[i].flowCount > m_graphData.edges[best].flowCount))
             best = i;
-    if (best >= 0)
+    if (best >= 0) {
+        showNetworkExplorer();
         m_graph->selectEdge(best);
+    }
 }
 
 void MainWindow::showAbout()
 {
     QMessageBox::about(this, "About SecuroServ",
         "<b>SecuroServ</b> — network flow explorer (prototype)<br><br>"
-        "Reads recorded network-flow CSV data, draws which IP endpoints talk to each other, "
-        "and marks flows that a gradient-boosting model (boosted decision trees) classifies as ATTACK.<br><br>"
+        "Reads recorded network-flow CSV data, draws which IP endpoints talk to each other and over "
+        "which protocol, and shows which attack type a gradient-boosting model (XGBoost, six classes: "
+        "BENIGN, DoS Hulk, DoS GoldenEye, DoS slowloris, DoS Slowhttptest, Heartbleed) predicts for each flow.<br><br>"
         "Educational prototype for a semester project. It is not a production intrusion-detection "
         "system, and a red connection is not proof that a host is compromised.<br><br>"
         "C++17 · Qt 6 Widgets · CMake");

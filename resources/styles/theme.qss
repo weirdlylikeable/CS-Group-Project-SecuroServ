@@ -19,7 +19,7 @@ QMenu::item:selected { background: #e10600; color: #ffffff; }
 QMenu::separator { height: 1px; background: #2a2a2e; margin: 4px 8px; }
 
 /* Header strip */
-QFrame#Dashboard { background: #0b0b0c; border-top: 1px solid #1e1e22; border-bottom: 2px solid #e10600; }
+QFrame#HeaderBar { background: #0b0b0c; border-top: 1px solid #1e1e22; border-bottom: 2px solid #e10600; }
 QLabel#AppTitle { font-size: 19pt; font-weight: 700; color: #ffffff; }
 QLabel#AppSub { color: #9a9aa0; font-size: 9pt; }
 QFrame#StatCard { background: #141416; border: 1px solid #26262a; border-radius: 10px; min-width: 112px; }
@@ -27,6 +27,30 @@ QFrame#StatCard[alert="true"] { background: #2a0705; border: 1px solid #e10600; 
 QLabel#StatValue { font-size: 19pt; font-weight: 700; color: #ffffff; }
 QFrame#StatCard[alert="true"] QLabel#StatValue { color: #ff3b2f; }
 QLabel#StatCaption { color: #9a9aa0; font-size: 9pt; }
+
+/* Filter bar (below the header, shared by both tabs) */
+QFrame#FilterBar { background: #101012; border-bottom: 1px solid #1e1e22; }
+QLabel#FilterCaption { color: #8a8a92; font-size: 9pt; font-weight: 600; text-transform: uppercase; }
+QLabel#FilterText { color: #8a8a92; font-size: 9.5pt; }
+QLabel#FilterText[active="true"] { color: #ff6b5e; font-weight: 600; }
+QPushButton:disabled { color: #55555c; border-color: #232327; }
+
+/* Tabs */
+QTabWidget#MainTabs::pane { border: none; background: #0b0b0c; }
+QTabWidget#MainTabs > QTabBar { background: #0b0b0c; }
+QTabBar::tab {
+    background: transparent; color: #9a9aa0; padding: 9px 18px; margin: 0 2px 0 0;
+    border: none; border-bottom: 2px solid transparent; font-weight: 600;
+}
+QTabBar::tab:first { margin-left: 12px; }
+QTabBar::tab:hover { color: #ececec; }
+QTabBar::tab:selected { color: #ffffff; border-bottom: 2px solid #e10600; }
+
+/* Dashboard */
+QScrollArea#DashScroll, QWidget#DashHolder, QWidget#DashboardPage { background: #0b0b0c; border: none; }
+QFrame#KpiCard { background: #121214; border: 1px solid #232327; border-radius: 10px; }
+QLabel#KpiCaption { color: #9a9aa0; font-size: 9pt; font-weight: 600; }
+QLabel#KpiValue { color: #ffffff; font-size: 20pt; font-weight: 700; }
 
 /* Panels */
 QFrame#Panel, QWidget#Panel, QFrame#DetailsPanel {

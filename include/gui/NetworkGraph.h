@@ -23,6 +23,8 @@ public:
     void setGraph(const GraphData& graph);
     void resetView();
     void selectEdge(int edgeIndex);
+    bool selectNode(const QString& ipAddress);   // false if the address is not in the graph
+    void setShowProtocolLabels(bool show);
 
 signals:
     void nodeClicked(int nodeIndex);    // index into GraphData::nodes
@@ -47,4 +49,5 @@ private:
     std::vector<QPointF> m_layoutPos;   // where layoutNodes() put each node
     bool m_userZoomed = false;
     bool m_userArranged = false;     // a node was dragged; keep the user's layout
+    bool m_showProtocols = false;
 };

@@ -1,6 +1,6 @@
 #pragma once
 // NodeItem: one IP endpoint drawn as a circle with its address beside it.
-// A red ring means at least one of its flows was flagged by the model.
+// A red ring means the model predicted an attack class for at least one of its flows.
 
 #include <QGraphicsItem>
 #include <QString>
@@ -14,6 +14,7 @@ public:
     NodeItem(int index, const QString& ipAddress, qreal radius, bool flagged, QPointF labelDirection);
 
     int index() const { return m_index; }
+    QString ipAddress() const { return m_label; }
     void addEdge(EdgeItem* edge) { m_edges.push_back(edge); }
     void setDimmed(bool dimmed);
 

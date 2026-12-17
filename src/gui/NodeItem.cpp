@@ -23,7 +23,7 @@ NodeItem::NodeItem(int index, const QString& ipAddress, qreal radius, bool flagg
     setAcceptHoverEvents(true);
     setZValue(2);
     setCursor(Qt::PointingHandCursor);
-    setToolTip(flagged ? ipAddress + "\nHas flows flagged as ATTACK" : ipAddress);
+    setToolTip(flagged ? ipAddress + "\nHas flows predicted as an attack" : ipAddress);
 
     // Place the label just outside the circle, in the direction away from the layout centre.
     const QFontMetricsF fm(labelFont());

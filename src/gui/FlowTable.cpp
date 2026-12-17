@@ -1,4 +1,5 @@
 #include "gui/FlowTable.h"
+#include "gui/Charts.h"
 
 #include <QComboBox>
 #include <QHBoxLayout>
@@ -10,7 +11,7 @@
 
 namespace {
 enum Column { ColId, ColTime, ColSource, ColSrcPort, ColDest, ColDstPort, ColProto,
-              ColDuration, ColPackets, ColLabel, ColPrediction, ColScore, ColumnCount };
+              ColDuration, ColPackets, ColLabel, ColPrediction, ColConfidence, ColAttackProb, ColumnCount };
 
 QTableWidgetItem* numberItem(double value, int decimals = 0)
 {
@@ -23,9 +24,27 @@ QTableWidgetItem* numberItem(double value, int decimals = 0)
     return item;
 }
 
+QTableWidgetItem* percentItem(double share)
+{
+    // "93%" would sort as text; pad so "  9%" < " 93%" < "100%"
+    auto* item = new QTableWidgetItem(QString("%1%").arg(qRound(share * 100), 3));
+    item->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    return item;
+}
+
 QTableWidgetItem* textItem(const QString& text)
 {
     return new QTableWidgetItem(text);
+}
+
+// Does the model disagree with the dataset's label?
+bool disagrees(const FlowRecord& f, const Prediction& p)
+{
+    const int labelled = attack::classIndex(f.originalLabel);
+    if (labelled >= 0)
+        return labelled != p.predictedClass;
+    // A label the model does not know: only compare attack vs benign.
+    return p.isAttack() != (f.originalLabel != "BENIGN");
 }
 }
 
@@ -43,8 +62,8 @@ FlowTable::FlowTable(QWidget* parent) : QWidget(parent)
 
     m_filter = new QComboBox();
     m_filter->setObjectName("flowFilter");
-    m_filter->addItems({"All predictions", "Flagged as ATTACK only", "Model disagrees with label"});
-    m_showAll = new QPushButton("Show all flows");
+    m_filter->addItems({"All predictions", "Predicted attacks only", "Model disagrees with label"});
+    m_showAll = new QPushButton("Back to all");
     m_showAll->setVisible(false);
 
     auto* bar = new QHBoxLayout();
@@ -60,7 +79,9 @@ FlowTable::FlowTable(QWidget* parent) : QWidget(parent)
     m_table = new QTableWidget(0, ColumnCount);
     m_table->setHorizontalHeaderLabels({"ID", "Time", "Source IP", "Src port", "Destination IP", "Dst port",
                                         "Protocol", "Duration (ms)", "Packets", "Original label",
-                                        "Prediction", "Attack score"});
+                                        "Predicted class", "Confidence", "P(attack)"});
+    m_table->horizontalHeaderItem(ColConfidence)->setToolTip("Probability the model gave the class it chose");
+    m_table->horizontalHeaderItem(ColAttackProb)->setToolTip("1 − P(BENIGN): how likely any attack class is");
     m_table->verticalHeader()->setVisible(false);
     m_table->setAlternatingRowColors(true);
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -87,6 +108,18 @@ void FlowTable::setFlows(const std::vector<FlowRecord>& flows, const std::vector
 {
     m_flows = &flows;
     m_predictions = &predictions;
+    m_baseIds.clear();
+    m_baseIds.reserve(flows.size());
+    for (const FlowRecord& f : flows)
+        m_baseIds.push_back(f.id);
+    m_baseDescription = "All flows";
+    clearScope();
+}
+
+void FlowTable::setBaseIds(const std::vector<std::size_t>& flowIds, const QString& description)
+{
+    m_baseIds = flowIds;
+    m_baseDescription = description;
     clearScope();
 }
 
@@ -103,7 +136,7 @@ void FlowTable::clearScope()
 {
     m_scopeIds.clear();
     m_scoped = false;
-    m_scopeLabel->setText("All flows");
+    m_scopeLabel->setText(m_baseDescription);
     m_showAll->setVisible(false);
     rebuild();
 }
@@ -113,31 +146,22 @@ void FlowTable::rebuild()
     if (!m_flows || !m_predictions)
         return;
 
-    // Which flows are in scope?
-    std::vector<std::size_t> ids;
-    if (m_scoped) {
-        ids = m_scopeIds;
-    } else {
-        ids.reserve(m_flows->size());
-        for (const FlowRecord& f : *m_flows)
-            ids.push_back(f.id);
-    }
-
+    const std::vector<std::size_t>& ids = m_scoped ? m_scopeIds : m_baseIds;
     const int mode = m_filter->currentIndex();
     m_table->setSortingEnabled(false);   // must be off while filling
     m_table->setRowCount(0);
 
     const QColor red("#ff3b2f");
+    const QColor amber("#ffb4a6");
     int shown = 0;
     for (std::size_t id : ids) {
         if (id >= m_flows->size() || id >= m_predictions->size())
             continue;
         const FlowRecord& f = (*m_flows)[id];
         const Prediction& p = (*m_predictions)[id];
-        const bool labelledAttack = f.originalLabel != "BENIGN";
-        if (mode == 1 && !p.predictedAttack)
+        if (mode == 1 && !p.isAttack())
             continue;
-        if (mode == 2 && p.predictedAttack == labelledAttack)
+        if (mode == 2 && !disagrees(f, p))
             continue;
 
         const int row = m_table->rowCount();
@@ -153,17 +177,32 @@ void FlowTable::rebuild()
         m_table->setItem(row, ColPackets, numberItem(f.totalFwdPackets + f.totalBackwardPackets));
         m_table->setItem(row, ColLabel, textItem(QString::fromStdString(f.originalLabel)));
 
-        auto* pred = textItem(p.predictedAttack ? "ATTACK" : "BENIGN");
-        auto* score = numberItem(p.attackScore, 2);   // "0.93"; same width, so it sorts correctly as text
-        if (p.predictedAttack) {
+        auto* pred = textItem(QString::fromStdString(attack::className(p.predictedClass)));
+        auto* confidence = percentItem(p.confidence());
+        auto* attackProb = percentItem(p.attackProbability());
+        int runnerUp = -1;
+        for (int c = 0; c < attack::kClassCount; ++c)
+            if (c != p.predictedClass && (runnerUp < 0 || p.probabilities[std::size_t(c)] > p.probabilities[std::size_t(runnerUp)]))
+                runnerUp = c;
+        pred->setToolTip(QString("%1 %2% · next most likely: %3 %4%")
+                             .arg(QString::fromStdString(attack::className(p.predictedClass)))
+                             .arg(qRound(p.confidence() * 100))
+                             .arg(QString::fromStdString(attack::className(runnerUp)))
+                             .arg(qRound(p.probabilities[std::size_t(runnerUp)] * 100)));
+        if (p.isAttack()) {
             QFont bold = pred->font();
             bold.setBold(true);
             pred->setFont(bold);
             pred->setForeground(red);
-            score->setForeground(red);
+            attackProb->setForeground(red);
         }
+        if (p.confidence() < 0.6)
+            confidence->setForeground(amber);   // the model was unsure
+        if (disagrees(f, p))
+            m_table->item(row, ColLabel)->setToolTip("The model's prediction differs from this label");
         m_table->setItem(row, ColPrediction, pred);
-        m_table->setItem(row, ColScore, score);
+        m_table->setItem(row, ColConfidence, confidence);
+        m_table->setItem(row, ColAttackProb, attackProb);
         ++shown;
     }
 
