@@ -11,40 +11,44 @@
 <link rel="stylesheet" href="site.css">
 <style>
 /* VOICE work: a model evaluation sheet, honest about uncertainty
-   IDEA the score sheet a data scientist pins up before choosing a threshold
-   PICTURE two score histograms sharing one axis (benign above, attacks below) with a movable threshold
-   COLOUR black ground, grey below threshold, red at or above it
+   IDEA the review desk: which predictions can be trusted, which go to a person
+   PICTURE confidence histogram (right answers grey, wrong answers red) with a movable "trust above" line,
+           a type-by-type confusion matrix, and the probabilities behind individual flows
+   COLOUR black ground, grey for right answers, red for mistakes
    TYPE Archivo 800 + Inter
-   LAYOUT slider + live figures, histograms beside the confusion matrix, then bands and per-attack scores */
+   LAYOUT slider + live figures, histogram beside the matrix, then example flows and per-label table */
 .thr{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:22px}
 .thr label{font-size:15px;color:#d4d4d8}
 .thr output{font:800 26px Archivo,Inter,sans-serif;color:#fff;min-width:3.2em;font-variant-numeric:tabular-nums}
-#thr{flex:1 1 220px;max-width:420px;height:44px;background:transparent;appearance:none;-webkit-appearance:none;cursor:pointer}
-#thr::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,#3a3a40,#e10600)}
-#thr::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(90deg,#3a3a40,#e10600)}
-#thr::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-9px;border-radius:50%;background:#fff;border:4px solid var(--red)}
-#thr::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#fff;border:4px solid var(--red)}
+#cut{flex:1 1 220px;max-width:420px;height:44px;background:transparent;appearance:none;-webkit-appearance:none;cursor:pointer}
+#cut::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,#e10600,#3a3a40)}
+#cut::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(90deg,#e10600,#3a3a40)}
+#cut::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-9px;border-radius:50%;background:#fff;border:4px solid var(--red)}
+#cut::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#fff;border:4px solid var(--red)}
 .reset{min-height:44px}
-.grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:18px;margin-top:18px;align-items:start}
-#hfig{min-height:520px;margin-top:8px}
-.cm{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:6px;margin-top:14px;font-size:14px}
-.cm .h{color:var(--mute);display:flex;align-items:flex-end;padding:4px}
-.cm .rh{color:var(--mute);display:flex;align-items:center;padding-right:8px}
-.cm .cell{border-radius:10px;padding:12px;background:var(--panel2);border:1px solid var(--line)}
-.cm .cell b{display:block;font:800 26px Archivo,Inter,sans-serif;font-variant-numeric:tabular-nums}
-.cm .cell span{color:var(--mute);font-size:13px}
-.cm .good{border-color:#3a3a40}
-.cm .bad{background:#1f0605;border-color:#5c0b07}
-.cm .bad b{color:var(--hot)}
-.rows{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:12px}
-.rows li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:baseline;font-size:15px}
-.rows .v{font-variant-numeric:tabular-nums;color:#d4d4d8;white-space:nowrap;font-size:14px}
-.rows .bar{grid-column:1/-1}
-.rows small{color:var(--mute);font-size:13px}
-.rows.cols{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:36px}
-.rows.cols li{grid-template-columns:minmax(0,1fr) auto}
-@media (max-width:980px){.grid{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:700px){.rows.cols{grid-template-columns:minmax(0,1fr)}}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px;margin-top:18px;align-items:start}
+#hfig{min-height:430px;margin-top:8px}
+.cmx{display:grid;gap:4px;margin-top:14px;font-size:13px}
+.cmx .h{color:var(--mute);font-size:12px;text-align:center;align-self:end;padding:2px;line-height:1.2;hyphens:manual;overflow-wrap:break-word}
+.cmx .rh{color:#d4d4d8;font-size:13px;text-align:right;align-self:center;padding-right:6px;line-height:1.2}
+.cmx button{min-height:40px;border-radius:7px;border:1px solid transparent;background:#16161a;color:var(--dim);font:600 14px Inter,sans-serif;font-variant-numeric:tabular-nums;cursor:pointer;padding:0}
+.cmx button.right{color:#0b0b0c}
+.cmx button.wrong,.cmx button.diag{color:#fff}
+.cmx button:hover{border-color:#d4d4d8}
+.cmx button[aria-pressed=true]{border:2px solid var(--hot)}
+.cmx .rc{color:#d4d4d8;font-size:13px;text-align:center;align-self:center;font-variant-numeric:tabular-nums}
+.ex{list-style:none;margin:14px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.ex li{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:14px}
+.ex .meta{display:flex;justify-content:space-between;gap:10px;color:var(--mute);font-size:13px;padding:0}
+.ex .who{color:#e4e4e7;font-weight:600;margin:4px 0 8px;overflow-wrap:anywhere}
+.pr{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 3.2em;gap:8px;align-items:center;margin-top:5px;font-size:13px}
+.pr .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pr .v{text-align:right;font-variant-numeric:tabular-nums;color:#d4d4d8}
+.tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600}
+.tag.ok{background:#26262b;color:#d4d4d8}
+.tag.bad{background:#3a0b09;color:#ff8b7d}
+.head-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px 16px}
+@media (max-width:1050px){.grid{grid-template-columns:minmax(0,1fr)}}
 </style>
 <link rel="stylesheet" href="transitions.css">
 <script src="transitions.js"></script>
@@ -56,15 +60,15 @@
 <section class="band intro">
   <div class="wrap">
     <h1>Model confidence</h1>
-    <p class="lead" id="finding">How sure the gradient-boosting model is when it labels a flow as an attack.</p>
+    <p class="lead" id="finding">For every flow the model gives each class a probability, and the highest one wins. How sure is it, and is that sureness justified?</p>
     <div class="thr">
-      <label for="thr">Threshold: flows scoring at or above this are flagged</label>
-      <input id="thr" type="range" min="0.05" max="0.95" step="0.01" value="0.5">
-      <output id="thrOut" for="thr">0.50</output>
-      <button type="button" class="btn ghost reset" id="reset">Back to 0.50</button>
+      <label for="cut">Trust predictions at or above this confidence; send the rest to a person</label>
+      <input id="cut" type="range" min="0.40" max="0.95" step="0.01" value="0.60">
+      <output id="cutOut" for="cut">60%</output>
+      <button type="button" class="btn ghost reset" id="reset">Back to 60%</button>
     </div>
     <div class="stats" id="stats"></div>
-    <p class="sample">Sample data: generated flows and simulated scores (gradient boosting, 150 trees, depth 3). The app uses a threshold of 0.50.</p>
+    <p class="sample">Sample data: generated flows and simulated predictions from a multi-class gradient-boosting model (XGBoost multi:softprob, 10 rounds, depth 4, learning rate 0.1 — the team's training settings).</p>
   </div>
 </section>
 
@@ -72,19 +76,29 @@
   <div class="wrap">
     <div class="grid">
       <div class="panel">
-        <h2>Attack scores, benign flows against real attacks</h2>
-        <p class="sub">Each bar counts flows in a 0.05 score band. Red bars are at or above the threshold.</p>
-        <div class="fig" id="hfig"><svg id="hsvg" role="img" aria-label="Two histograms of attack scores sharing one axis: benign flows above, real attacks below, with the threshold marked"></svg></div>
+        <h2>How sure was it?</h2>
+        <p class="sub">Flows by the probability the model gave its chosen class, in 5% bands. Grey = it chose the right class, red = it chose the wrong one. Left of the white line goes to a person.</p>
+        <div class="fig" id="hfig"><svg id="hsvg" role="img" aria-label="Histogram of model confidence, right answers in grey and wrong answers in red, with the trust line marked"></svg></div>
       </div>
       <div class="panel">
-        <h2>Confusion matrix</h2>
-        <p class="sub" id="cmSub"></p>
-        <div class="cm" id="cm"></div>
-        <p class="note">An attack score is not a guaranteed probability. A score of 0.80 means the trees lean strongly towards ATTACK, not that 80% of such flows are attacks. The threshold should be chosen on validation data, not on the test set.</p>
-        <h2 style="margin-top:22px">How confident are the flags?</h2><p class="sub">Flagged flows grouped by score, and how many in each group were real attacks.</p><ul class="rows" id="bands"></ul>
+        <div class="head-row"><h2>Labelled vs predicted</h2><span class="sub" id="cmNote">Click a cell to see those flows</span></div>
+        <p class="sub">Rows are the dataset's labels, columns the model's answers, grouped by kind of attack. The diagonal is right; red cells are mistakes.</p>
+        <div class="cmx" id="cm"></div>
+        <p class="note">A probability of 0.80 means the trees lean strongly towards that class, not that 80% of such flows truly belong to it. Check the histogram: if red bars sit at high confidence, the model is overconfident and its numbers need calibrating on validation data.</p>
       </div>
     </div>
-    <div class="panel" style="margin-top:18px"><h2>Average score by attack</h2><p class="sub">Lowest first: these are the attacks the model is least sure about.</p><ul class="rows cols" id="perLabel"></ul></div>
+
+    <div class="panel" style="margin-top:18px">
+      <div class="head-row"><h2 id="exTitle">Least sure predictions</h2><button type="button" class="btn ghost" id="exClear" hidden>Back to least sure</button></div>
+      <p class="sub" id="exSub">The flows the model was least sure about, with its top three classes.</p>
+      <ul class="ex" id="ex"></ul>
+    </div>
+
+    <div class="panel" style="margin-top:18px">
+      <h2>By attack label</h2>
+      <p class="sub">How often the model named each label, and how sure it was when it was right and when it was wrong.</p>
+      <div class="scroll"><table id="tbl"><thead><tr><th>Label</th><th class="num">Flows</th><th class="num">Right type</th><th class="num">Sure when right</th><th class="num">Sure when wrong</th><th class="num">Below the trust line</th></tr></thead><tbody></tbody></table></div>
+    </div>
   </div>
 </section>
 </main>
@@ -94,74 +108,108 @@
 <script src="data.js"></script>
 <script>
 {
-const S=window.SS,esc=S.esc,fmt=S.fmt;
-const F=S.flows,isAtk=f=>f.label!=='BENIGN';
-const thrEl=document.getElementById('thr'),thrOut=document.getElementById('thrOut');
-let T=0.5;
-const NB=20,hist={b:Array(NB).fill(0),a:Array(NB).fill(0)};
-F.forEach(f=>{const i=Math.min(NB-1,Math.floor(f.score*NB));(isAtk(f)?hist.a:hist.b)[i]++});
+const S=window.SS,esc=S.esc,fmt=S.fmt,F=S.flows;
+const cutEl=document.getElementById('cut'),cutOut=document.getElementById('cutOut');
+let C=0.6,cell=null;   // cell: {a,p} category keys ('benign' or a S.cats key)
 
-// Per label (fixed, independent of threshold)
-const per={};F.filter(isAtk).forEach(f=>{const x=per[f.label]||(per[f.label]={n:0,s:0});x.n++;x.s+=f.score});
-const perList=Object.entries(per).map(([l,x])=>({l,avg:x.s/x.n,n:x.n})).sort((a,b)=>a.avg-b.avg);
-document.getElementById('perLabel').innerHTML=perList.map(p=>`<li><span>${esc(p.l)} <small>· ${fmt(p.n)} flows</small></span><span class="v">${p.avg.toFixed(2)}</span><span class="bar"><i style="width:${(p.avg*100).toFixed(1)}%;background:${p.avg>=.5?'#e10600':'#6b6b74'}"></i></span></li>`).join('');
+// Groups for the matrix: benign + each kind of attack
+const G=[{key:'benign',name:'Benign'}].concat(Object.keys(S.cats).map(k=>({key:k,name:S.cats[k].name.replace(' / TCP flooding','')})));
+// Column headers: short, with soft hyphens so long names break cleanly
+const COL={benign:'Benign',dos:'DoS',scan:'Port scan',brute:'Brute force',web:'Web attack',bot:'Botnet',infil:'Infil&shy;tration',heart:'Heart&shy;bleed'};
+const grp=l=>l==='BENIGN'?'benign':S.labelCat[l];
+const right=f=>f.predLabel===f.label;
 
-function metrics(t){let tp=0,fp=0,fn=0,tn=0;F.forEach(f=>{const p=f.score>=t,a=isAtk(f);if(p&&a)tp++;else if(p)fp++;else if(a)fn++;else tn++});
-  const pr=tp+fp?tp/(tp+fp):0,rc=tp+fn?tp/(tp+fn):0,f1=pr+rc?2*pr*rc/(pr+rc):0;return {tp,fp,fn,tn,pr,rc,f1}}
+// Histogram bands 40-100%
+const NB=12,LO=0.4,band=c=>Math.max(0,Math.min(NB-1,Math.floor((c-LO)/((1-LO)/NB))));
+const hist=Array.from({length:NB},()=>({r:0,w:0}));
+F.forEach(f=>{hist[band(f.conf)][right(f)?'r':'w']++});
 
 function render(){
-  const m=metrics(T);thrOut.textContent=T.toFixed(2);
-  document.getElementById('finding').textContent=`At a threshold of ${T.toFixed(2)} the model catches ${S.pct(m.rc,1)} of attacks and raises ${fmt(m.fp)} false alarm${m.fp===1?'':'s'}; ${S.pct(m.pr,1)} of its flags are real attacks.`;
-  document.getElementById('stats').innerHTML=[[S.pct(m.pr,1),'Precision (flags that are real)'],[S.pct(m.rc,1),'Recall (attacks caught)'],[m.f1.toFixed(3),'F1 score'],[fmt(m.fp),'False alarms',m.fp>0],[fmt(m.fn),'Missed attacks',m.fn>0]].map(([v,l,a])=>`<div class="stat${a?' alert':''}"><b>${v}</b><span>${l}</span></div>`).join('');
-  document.getElementById('cmSub').textContent=`${fmt(F.length)} flows at threshold ${T.toFixed(2)}.`;
-  document.getElementById('cm').innerHTML=`<span></span><span class="h">Flagged</span><span class="h">Not flagged</span>
-    <span class="rh">Real attack</span><div class="cell good"><b>${fmt(m.tp)}</b><span>caught</span></div><div class="cell bad"><b>${fmt(m.fn)}</b><span>missed</span></div>
-    <span class="rh">Benign</span><div class="cell bad"><b>${fmt(m.fp)}</b><span>false alarms</span></div><div class="cell good"><b>${fmt(m.tn)}</b><span>correctly benign</span></div>`;
-  // Confidence bands among flagged flows
-  const edges=[[T,.7,'Low'],[.7,.9,'Medium'],[.9,1.001,'High']].filter(([a,b])=>b>a);
-  const flagged=F.filter(f=>f.score>=T);
-  const bands=edges.map(([a,b,n])=>{const lo=Math.max(a,T),inb=flagged.filter(f=>f.score>=lo&&f.score<b),real=inb.filter(isAtk).length;return {n,a:lo,b:Math.min(b,1),c:inb.length,real}}).filter(x=>x.b>x.a);
-  const bmax=Math.max(1,...bands.map(b=>b.c));
-  document.getElementById('bands').innerHTML=bands.map(b=>`<li><span>${b.n} <small>· score ${b.a.toFixed(2)}–${b.b.toFixed(2)}</small></span><span class="v">${fmt(b.c)} flagged · ${b.c?S.pct(b.real/b.c):'–'} real</span><span class="bar"><i style="width:${(b.real/bmax*100).toFixed(1)}%;background:#e10600"></i><i style="width:${((b.c-b.real)/bmax*100).toFixed(1)}%;background:#ffb4a6"></i></span></li>`).join('')+`<li><span class="v" style="grid-column:1/-1;white-space:normal"><i style="display:inline-block;width:12px;height:8px;background:#e10600;margin-right:6px"></i>real attacks <i style="display:inline-block;width:12px;height:8px;background:#ffb4a6;margin:0 6px 0 14px"></i>false alarms</span></li>`;
-  draw();
+  cutOut.textContent=S.pct(C);
+  const sure=F.filter(f=>f.conf>=C),unsure=F.length-sure.length,ok=sure.filter(right).length;
+  const allOk=F.filter(right).length,atkSure=sure.filter(f=>f.label!=='BENIGN');
+  const missedSure=atkSure.filter(f=>!f.pred).length;
+  document.getElementById('finding').textContent=`Overall the model names the right class for ${S.pct(allOk/F.length,1)} of flows. Trusting only answers at ${S.pct(C)} or more, ${S.pct(ok/Math.max(1,sure.length),1)} of the trusted answers are right, and ${fmt(unsure)} flows (${S.pct(unsure/F.length,1)}) go to a person.`;
+  document.getElementById('stats').innerHTML=[[S.pct(allOk/F.length,1),'Right class, all flows'],[S.pct(ok/Math.max(1,sure.length),1),'Right class, trusted answers'],[fmt(unsure),'Sent to a person',unsure>0],[fmt(sure.length-ok),'Trusted but wrong',sure.length-ok>0],[fmt(missedSure),'Attacks trusted as benign',missedSure>0]].map(([v,l,a])=>`<div class="stat${a?' alert':''}"><b>${v}</b><span>${l}</span></div>`).join('');
+  table();draw();
+}
+
+function table(){
+  const per={};F.filter(f=>f.label!=='BENIGN').forEach(f=>{const x=per[f.label]||(per[f.label]={n:0,r:0,cr:0,w:0,cw:0,below:0});x.n++;if(right(f)){x.r++;x.cr+=f.conf}else{x.w++;x.cw+=f.conf}if(f.conf<C)x.below++});
+  document.querySelector('#tbl tbody').innerHTML=Object.entries(per).sort((a,b)=>a[1].r/a[1].n-b[1].r/b[1].n).map(([l,x])=>`<tr><td>${esc(l)}</td><td class="num">${fmt(x.n)}</td><td class="num${x.r/x.n<.6?' flag':''}">${S.pct(x.r/x.n)}</td><td class="num">${x.r?S.pct(x.cr/x.r):'–'}</td><td class="num">${x.w?S.pct(x.cw/x.w):'–'}</td><td class="num">${fmt(x.below)}</td></tr>`).join('');
 }
 
 const svg=document.getElementById('hsvg');
 function draw(){
   const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
-  const m={l:46,r:12,t:26,b:30},iw=W-m.l-m.r,gapMid=34,ph=(H-m.t-m.b-gapMid)/2,bw=iw/NB;
-  const X=v=>m.l+v*iw;
+  const m={l:46,r:12,t:16,b:30},iw=W-m.l-m.r,ih=H-m.t-m.b,bw=iw/NB;
+  const max=Math.max(1,...hist.map(b=>b.r+b.w)),step=max>800?200:max>300?100:max>120?50:20,top=Math.ceil(max/step)*step;
+  const Y=v=>m.t+ih-v/top*ih,X=c=>m.l+(c-LO)/(1-LO)*iw;
   let s='';
-  const panel=(arr,y0,title,flagWord,okWord)=>{
-    const max=Math.max(1,...arr);let t='';
-    t+=`<text x="${m.l}" y="${y0-8}" fill="#e4e4e7" font-size="13" font-weight="600">${title}</text>`;
-    t+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y0+ph}" y2="${y0+ph}" stroke="#a3a3aa"/>`;
-    t+=`<text x="${m.l-6}" y="${y0+10}" fill="#8a8a92" font-size="12" text-anchor="end">${fmt(max)}</text><text x="${m.l-6}" y="${y0+ph}" fill="#8a8a92" font-size="12" text-anchor="end">0</text>`;
-    arr.forEach((v,i)=>{if(!v)return;const h=Math.max(1.5,v/max*(ph-4)),x=m.l+i*bw+1,on=(i/NB)>=T-1e-9||((i+1)/NB>T&&i/NB<T);
-      const lo=i/NB,fill=lo+1/NB<=T?'#6b6b74':lo>=T?'#e10600':'#a5473f';
-      t+=`<rect x="${x.toFixed(1)}" y="${(y0+ph-h).toFixed(1)}" width="${Math.max(1,bw-2).toFixed(1)}" height="${h.toFixed(1)}" fill="${fill}"><title>${lo.toFixed(2)}–${(lo+1/NB).toFixed(2)}: ${fmt(v)} flows</title></rect>`;
-      if(h>16&&bw>24)t+=`<text x="${(x+bw/2-1).toFixed(1)}" y="${(y0+ph-h+13).toFixed(1)}" fill="#fff" font-size="11" text-anchor="middle">${v}</text>`});
-    return t;
-  };
-  s+=panel(hist.b,m.t,'Benign flows','false alarms','correctly benign');
-  s+=panel(hist.a,m.t+ph+gapMid,'Real attacks','caught','missed');
-  // Name the two kinds of mistake on the chart itself
-  const fp=F.filter(f=>!isAtk(f)&&f.score>=T).length,fn=F.filter(f=>isAtk(f)&&f.score<T).length,tx0=X(T);
-  const note=(x,y,txt,anchor)=>`<text x="${x}" y="${y}" fill="#ff8b7d" font-size="13" font-weight="600" text-anchor="${anchor}" style="paint-order:stroke;stroke:#121214;stroke-width:4px">${txt}</text>`;
-  if(tx0<W-m.r-150)s+=note(W-m.r-6,m.t+ph-10,`${fmt(fp)} false alarm${fp===1?'':'s'}`,'end');
-  if(tx0>m.l+120)s+=note(m.l+8,m.t+ph+gapMid+18,`${fmt(fn)} missed attack${fn===1?'':'s'}`,'start');
-  for(let v=0;v<=1.0001;v+=W<560?.25:.1){const x=X(v);s+=`<text x="${x}" y="${H-8}" fill="#a3a3aa" font-size="12" text-anchor="${v<.01?'start':v>.99?'end':'middle'}">${v.toFixed(W<560?2:1)}</text>`}
-  const tx=X(T);
-  s+=`<rect x="${tx}" y="${m.t-4}" width="${(W-m.r-tx).toFixed(1)}" height="${H-m.t-m.b+4}" fill="rgba(225,6,0,.06)"/>`;
-  s+=`<line x1="${tx}" x2="${tx}" y1="${m.t-4}" y2="${H-m.b}" stroke="#ffffff" stroke-width="2" stroke-dasharray="5 4"/>`;
-  const lbl=`Threshold ${T.toFixed(2)}`,right=tx<W-120;
-  s+=`<text x="${right?tx+6:tx-6}" y="${m.t+ph+gapMid/2+4}" fill="#fff" font-size="12" font-weight="600" text-anchor="${right?'start':'end'}" style="paint-order:stroke;stroke:#121214;stroke-width:4px">${lbl} · flagged →</text>`;
+  for(let v=0;v<=top;v+=step)s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v?'#1d1d21':'#a3a3aa'}"/><text x="${m.l-6}" y="${Y(v)+4}" fill="#8a8a92" font-size="12" text-anchor="end">${fmt(v)}</text>`;
+  hist.forEach((b,i)=>{const x=m.l+i*bw+1,w=Math.max(1,bw-2),lo=LO+i*(1-LO)/NB;
+    const below=lo+(1-LO)/NB<=C+1e-9,op=below?.45:1;
+    if(b.w)s+=`<rect x="${x.toFixed(1)}" y="${Y(b.w).toFixed(1)}" width="${w.toFixed(1)}" height="${(Y(0)-Y(b.w)).toFixed(1)}" fill="#e10600" opacity="${op}"><title>${S.pct(lo)}–${S.pct(lo+(1-LO)/NB)}: ${fmt(b.w)} wrong</title></rect>`;
+    if(b.r)s+=`<rect x="${x.toFixed(1)}" y="${Y(b.w+b.r).toFixed(1)}" width="${w.toFixed(1)}" height="${(Y(b.w)-Y(b.w+b.r)).toFixed(1)}" fill="#6b6b74" opacity="${op}"><title>${S.pct(lo)}–${S.pct(lo+(1-LO)/NB)}: ${fmt(b.r)} right</title></rect>`;
+    if(b.w&&Y(0)-Y(b.w)>15&&bw>26)s+=`<text x="${(x+w/2).toFixed(1)}" y="${(Y(b.w)+13).toFixed(1)}" fill="#fff" font-size="11" text-anchor="middle">${b.w}</text>`;
+  });
+  for(let c=LO;c<=1.0001;c+=W<560?.2:.1){s+=`<text x="${X(c).toFixed(1)}" y="${H-8}" fill="#a3a3aa" font-size="12" text-anchor="${c<LO+.01?'start':c>.99?'end':'middle'}">${Math.round(c*100)}%</text>`}
+  const tx=X(C);
+  s+=`<rect x="${m.l}" y="${m.t-4}" width="${(tx-m.l).toFixed(1)}" height="${ih+4}" fill="rgba(255,255,255,.035)"/>`;
+  s+=`<line x1="${tx}" x2="${tx}" y1="${m.t-4}" y2="${H-m.b}" stroke="#fff" stroke-width="2" stroke-dasharray="5 4"/>`;
+  const left=tx>m.l+150;
+  s+=`<text x="${left?tx-8:tx+8}" y="${m.t+14}" fill="#fff" font-size="12" font-weight="600" text-anchor="${left?'end':'start'}" style="paint-order:stroke;stroke:#121214;stroke-width:4px">${left?'← to a person':'trusted →'}</text>`;
   svg.innerHTML=s;
 }
-thrEl.addEventListener('input',()=>{T=+thrEl.value;render()});
-document.getElementById('reset').addEventListener('click',()=>{T=.5;thrEl.value=.5;render()});
+
+// ---- Confusion matrix by kind of attack ----
+function matrix(){
+  const M={};G.forEach(a=>{M[a.key]={};G.forEach(p=>M[a.key][p.key]=0)});
+  F.forEach(f=>{M[grp(f.label)][grp(f.predLabel)]++});
+  const el=document.getElementById('cm');
+  el.style.gridTemplateColumns=`minmax(5.5em,auto) repeat(${G.length},minmax(0,1fr)) 3.4em`;
+  let h=`<span></span>`+G.map(g=>`<span class="h" title="${esc(g.name)}">${COL[g.key]||esc(g.name)}</span>`).join('')+`<span class="h">Right</span>`;
+  G.forEach(a=>{
+    const row=G.reduce((s,p)=>s+M[a.key][p.key],0);
+    h+=`<span class="rh">${esc(a.name)}</span>`;
+    G.forEach(p=>{const v=M[a.key][p.key],sh=row?v/row:0,on=cell&&cell.a===a.key&&cell.p===p.key;
+      let bg='#16161a',cls='';
+      if(v&&a.key===p.key){const g=Math.round(70+150*sh);bg=`rgb(${g},${g},${g+6})`;cls=sh>.5?'right':'diag'}
+      else if(v){bg=`rgba(225,6,0,${(.3+.7*Math.min(1,Math.sqrt(sh*2))).toFixed(2)})`;cls='wrong'}
+      h+=`<button type="button" class="${cls}" style="background:${bg}" data-a="${a.key}" data-p="${p.key}" aria-pressed="${on}" aria-label="Labelled ${esc(a.name)}, predicted ${esc(p.name)}: ${v} flows">${v?fmt(v):'·'}</button>`});
+    h+=`<span class="rc">${row?S.pct(M[a.key][a.key]/row):'–'}</span>`;
+  });
+  el.innerHTML=h;
+}
+document.getElementById('cm').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  cell=cell&&cell.a===b.dataset.a&&cell.p===b.dataset.p?null:{a:b.dataset.a,p:b.dataset.p};matrix();examples();
+  if(cell)document.getElementById('exTitle').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})});
+
+// ---- Example flows with their probabilities ----
+function examples(){
+  let list,title,sub;
+  if(cell){
+    const an=G.find(g=>g.key===cell.a).name,pn=G.find(g=>g.key===cell.p).name;
+    list=F.filter(f=>grp(f.label)===cell.a&&grp(f.predLabel)===cell.p);
+    title=`Labelled ${an}, predicted ${pn}`;
+    sub=`${fmt(list.length)} flow${list.length===1?'':'s'}${list.length>12?'; the 12 least sure are shown':''}. Click the cell again to go back.`;
+    list=[...list].sort((a,b)=>a.conf-b.conf).slice(0,12);
+  }else{
+    list=[...F].sort((a,b)=>a.conf-b.conf).slice(0,12);
+    title='Least sure predictions';sub='The flows the model was least sure about, with its top three classes. Click a matrix cell to see others.';
+  }
+  document.getElementById('exTitle').textContent=title;document.getElementById('exSub').textContent=sub;
+  document.getElementById('exClear').hidden=!cell;
+  document.getElementById('ex').innerHTML=list.map(f=>`<li><div class="meta"><span>${S.days[f.day].short} ${S.clock(f.t)} · ${esc(f.proto)} ${f.dport?esc(S.service(f.dport)):''}</span><span class="tag ${right(f)?'ok':'bad'}">${right(f)?'right':'wrong'}</span></div>
+    <div class="who">${esc(f.src)} → ${esc(f.dst)}</div><div class="sub" style="font-size:13px">Label: ${esc(f.label)}</div>`+
+    f.probs.map(([c,p],i)=>`<div class="pr"><span class="n" title="${esc(c)}">${esc(S.short(c))}</span><span class="bar"><i style="width:${(p*100).toFixed(1)}%;background:${i===0?(c===f.label?'#d4d4d8':'#e10600'):c===f.label?'#8a8a92':'#3a3a40'}"></i></span><span class="v">${S.pct(p)}</span></div>`).join('')+`</li>`).join('')||'<li>No flows.</li>';
+}
+document.getElementById('exClear').addEventListener('click',()=>{cell=null;matrix();examples()});
+
+cutEl.addEventListener('input',()=>{C=+cutEl.value;render()});
+document.getElementById('reset').addEventListener('click',()=>{C=.6;cutEl.value=.6;render()});
 const ro=new ResizeObserver(draw);ro.observe(svg);
-render();
+matrix();examples();render();
 }
 </script>
 </body>

@@ -61,9 +61,9 @@
 
     <div class="panel" style="margin-top:18px">
       <h2>Every attack label in the data</h2>
-      <p class="sub">The model only answers attack or not; the type in this table is the dataset's own label.</p>
-      <div class="scroll"><table id="tbl"><thead><tr><th>Label</th><th>Type</th><th>When</th><th class="num">Flows</th><th class="num">Caught</th><th class="num">Missed</th><th class="num">Caught %</th><th class="num">Avg score</th></tr></thead><tbody></tbody></table></div>
-      <p class="note">The current gradient-boosting model is binary: it flags a flow as ATTACK or not. The intrusion type shown here comes from the dataset's labels. To name the type for new, unlabelled traffic, the ML team would train a multi-class model (one set of trees per type), which the same pages could then display.</p>
+      <p class="sub">The model names a type for every flow. <b>Caught</b> means it predicted some attack; <b>right type</b> means it also named the dataset's label.</p>
+      <div class="scroll"><table id="tbl"><thead><tr><th>Label</th><th>Type</th><th>When</th><th class="num">Flows</th><th class="num">Caught</th><th class="num">Right type</th><th class="num">Missed</th><th>Most common wrong answer</th></tr></thead><tbody></tbody></table></div>
+      <p class="note">The model is multi-class: one set of trees per class, and the class with the highest probability wins. In this sample it knows every label above. The team's trained model currently knows the six Wednesday classes (BENIGN, DoS Hulk, DoS GoldenEye, DoS slowloris, DoS Slowhttptest, Heartbleed); the other attacks need more training data before it can name them.</p>
     </div>
   </div>
 </section>
@@ -79,8 +79,8 @@ const att=S.flows.filter(f=>f.label!=='BENIGN');
 let focus=null;
 
 // Per label and per category summaries
-const L={};att.forEach(f=>{const x=L[f.label]||(L[f.label]={label:f.label,cat:f.cat,n:0,c:0,score:0,day:f.day,from:f.t,to:f.t,src:{},dst:{}});
-  x.n++;if(f.pred)x.c++;x.score+=f.score;x.from=Math.min(x.from,f.t);x.to=Math.max(x.to,f.t);x.src[f.src]=(x.src[f.src]||0)+1;x.dst[f.dst]=(x.dst[f.dst]||0)+1});
+const L={};att.forEach(f=>{const x=L[f.label]||(L[f.label]={label:f.label,cat:f.cat,n:0,c:0,right:0,wrong:{},score:0,day:f.day,from:f.t,to:f.t,src:{},dst:{}});
+  x.n++;if(f.pred)x.c++;if(f.predLabel===f.label)x.right++;else x.wrong[f.predLabel]=(x.wrong[f.predLabel]||0)+1;x.score+=f.score;x.from=Math.min(x.from,f.t);x.to=Math.max(x.to,f.t);x.src[f.src]=(x.src[f.src]||0)+1;x.dst[f.dst]=(x.dst[f.dst]||0)+1});
 const labels=Object.values(L).sort((a,b)=>a.day-b.day||a.from-b.from);
 const C={};Object.keys(S.cats).forEach(k=>C[k]={key:k,...S.cats[k],n:0,c:0,ls:[]});
 labels.forEach(l=>{const c=C[l.cat];c.n+=l.n;c.c+=l.c;c.ls.push(l)});
@@ -92,7 +92,7 @@ const srcText=o=>{const t=top(o);return t.length>2?`${esc(t[0][0])} and ${t.leng
 // Finding + stats
 const total=att.length,caught=att.filter(f=>f.pred).length,worst=[...cats].sort((a,b)=>a.c/a.n-b.c/b.n)[0];
 document.getElementById('finding').textContent=`${cats.length} kinds of intrusion across the capture week. ${cats[0].name} makes up ${S.pct(cats[0].n/total)} of attack flows; ${worst.name.toLowerCase()} is the hardest for the model, with only ${S.pct(worst.c/worst.n)} of its flows caught.`;
-document.getElementById('stats').innerHTML=[[fmt(total),'Attack flows',true],[String(cats.length),'Intrusion types'],[String(labels.length),'Dataset labels'],[S.pct(caught/total,1),'Caught by the model'],[fmt(total-caught),'Missed']].map(([v,l,a])=>`<div class="stat${a?' alert':''}"><b>${v}</b><span>${l}</span></div>`).join('');
+document.getElementById('stats').innerHTML=[[fmt(total),'Attack flows',true],[String(cats.length),'Intrusion types'],[String(labels.length),'Dataset labels'],[S.pct(caught/total,1),'Caught by the model'],[S.pct(att.filter(f=>f.predLabel===f.label).length/total,1),'Right type named'],[fmt(total-caught),'Missed']].map(([v,l,a])=>`<div class="stat${a?' alert':''}"><b>${v}</b><span>${l}</span></div>`).join('');
 
 // Cards
 const cardsEl=document.getElementById('cards');
@@ -105,7 +105,7 @@ cardsEl.addEventListener('click',e=>{const b=e.target.closest('.card');if(!b)ret
 
 // Table
 function table(){
-  document.querySelector('#tbl tbody').innerHTML=labels.filter(l=>!focus||l.cat===focus).map(l=>{const r=l.c/l.n;return `<tr><td>${esc(l.label)}</td><td><span class="sw" style="background:${S.cats[l.cat].color}"></span>${esc(S.cats[l.cat].name)}</td><td style="white-space:nowrap">${S.days[l.day].short} ${S.clock(l.from)}–${S.clock(l.to)}</td><td class="num">${fmt(l.n)}</td><td class="num">${fmt(l.c)}</td><td class="num${l.n-l.c?' flag':''}">${fmt(l.n-l.c)}</td><td class="num">${S.pct(r)}</td><td class="num">${(l.score/l.n).toFixed(2)}</td></tr>`}).join('');
+  document.querySelector('#tbl tbody').innerHTML=labels.filter(l=>!focus||l.cat===focus).map(l=>{const w=Object.entries(l.wrong).sort((a,b)=>b[1]-a[1])[0];return `<tr><td>${esc(l.label)}</td><td><span class="sw" style="background:${S.cats[l.cat].color}"></span>${esc(S.cats[l.cat].name)}</td><td style="white-space:nowrap">${S.days[l.day].short} ${S.clock(l.from)}–${S.clock(l.to)}</td><td class="num">${fmt(l.n)}</td><td class="num">${fmt(l.c)}</td><td class="num${l.right/l.n<.6?' flag':''}">${fmt(l.right)} (${S.pct(l.right/l.n)})</td><td class="num">${fmt(l.n-l.c)}</td><td>${w?`${esc(S.short(w[0]))} (${fmt(w[1])})`:'–'}</td></tr>`}).join('');
 }
 
 // Timeline

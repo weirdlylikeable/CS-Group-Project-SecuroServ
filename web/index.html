@@ -69,12 +69,12 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--hot);outline-offset
   </div>
   <div class="copy">
     <h1>Network flows, mapped and checked by a C++ classifier</h1>
-    <p class="lede">SecuroServ loads recorded network-flow data, draws every IP endpoint and the connections between them, and marks flows that a gradient-boosting model, many small decision trees added together, classifies as ATTACK.</p>
+    <p class="lede">SecuroServ loads recorded network-flow data, draws every IP endpoint and the connections between them, and names the attack type that a gradient-boosting model, many small decision trees added together, predicts for each flow.</p>
     <div class="ctas"><a class="btn primary" href="#app">See the desktop app</a><a class="btn ghost" href="#features">Explore the features</a></div>
   </div>
   <div class="stage" id="stage" role="img" aria-label="Rotating globe of network endpoints. Grey lines are normal connections; red arcs from one outside address are flows flagged as attacks."><canvas id="gl"></canvas></div>
   <div class="tag" id="tag" aria-hidden="true"><b>192.168.10.50</b>28 of 30 flows flagged</div>
-  <div class="facts"><span><b>C++17</b> · Qt 6 Widgets · CMake</span><span><b>Gradient boosting</b> written in C++, no Python runtime</span><span>Trained on <b>CIC-IDS2017</b> flow data</span></div>
+  <div class="facts"><span><b>C++17</b> · Qt 6 Widgets · CMake</span><span><b>XGBoost</b> gradient boosting, called from C++</span><span>Trained on <b>CIC-IDS2017</b> flow data</span></div>
 </header>
 
 <style>
@@ -93,17 +93,17 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--hot);outline-offset
 </style>
 <section class="band app" id="app">
   <div class="wrap">
-    <h2>One window, four areas</h2>
+    <h2>One window, two views</h2>
     <p class="lead">Built with Qt 6 Widgets and Qt Graphics View, with a black and red theme that looks the same on Windows and Linux.</p>
       <ul class="areas">
-        <li><h3>Summary</h3><p>Endpoints, flow records, protocols and flagged flows, counted from the loaded file.</p></li>
-        <li><h3>Network topology</h3><p>Endpoints on a ring, line width by flow count. Zoom, pan, drag nodes, click to select.</p></li>
-        <li><h3>Details</h3><p>For a connection: flows each way, flagged count, highest and average attack score, ports and dataset labels.</p></li>
-        <li><h3>Flow table</h3><p>Every record with its prediction and attack score from 0 to 1, filtered to the selection or to disagreements.</p></li>
+        <li><h3>Dashboard</h3><p>Score cards, a timeline you can drag across, charts of predicted type, protocol and busiest endpoints, and a confusion matrix. Every click filters the rest.</p></li>
+        <li><h3>Network topology</h3><p>Endpoints on a ring, line width by flow count, line style by protocol (TCP, UDP, ICMP). Zoom, pan, drag nodes, click to select.</p></li>
+        <li><h3>Details</h3><p>For a connection: the protocol it runs over, flows each way, the attack types predicted, average confidence, ports and dataset labels.</p></li>
+        <li><h3>Flow table</h3><p>Every record with its predicted class, the model's confidence and P(attack), filtered to the selection or to disagreements.</p></li>
       </ul>
     <div class="red-means">
       <svg viewBox="0 0 72 24" aria-hidden="true"><line x1="10" y1="12" x2="62" y2="12" stroke="#e10600" stroke-width="5" stroke-linecap="round"/><circle cx="8" cy="12" r="7" fill="#f2f2f3"/><circle cx="64" cy="12" r="7" fill="#e10600"/></svg>
-      <p><strong>What a red connection means.</strong> At least one flow on it was classified ATTACK by the model. It is not proof that the connection is malicious or that a host is compromised, so the app always shows how many flows are flagged out of the total.</p>
+      <p><strong>What a red connection means.</strong> The model predicted an attack type, such as DoS Hulk, for at least one flow on it. It is not proof that the connection is malicious or that a host is compromised, so the app always shows how many flows are flagged out of the total.</p>
     </div>
   </div>
 </section>
@@ -138,23 +138,23 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--hot);outline-offset
 </style>
 <section class="band" id="model">
   <div class="wrap">
-    <h2>Gradient boosting, written in C++</h2>
-    <p class="lead">Each flow gets an attack score from 0 to 1, built by adding up many small decision trees. Every new tree is trained on the mistakes the trees before it still make.</p>
+    <h2>Gradient boosting, from C++</h2>
+    <p class="lead">For each flow the model gives every class a probability, built by adding up small decision trees, one set per class. Every new round of trees is trained on the mistakes the trees before it still make.</p>
     <div class="model-grid">
       <ol class="steps">
-        <li><div><b>Pick features</b><span>Flow duration, forward and backward packets, bytes/s and packets/s. IPs, timestamps and labels are left out. Trees split on raw values, so no scaling is needed.</span></div></li>
-        <li><div><b>Start from the base rate</b><span>Every flow begins at the log-odds of attacks in the training data.</span></div></li>
-        <li><div><b>Fit a small tree to the mistakes</b><span>The residual for each flow is its label minus its current score; a depth-3 tree learns to predict it.</span></div></li>
-        <li><div><b>Add it, a little at a time</b><span>The tree's output is scaled by the learning rate (0.1) and added on. Repeat for about 150 trees.</span></div></li>
-        <li><div><b>Turn the total into a score</b><span>A sigmoid maps the sum to 0–1. At or above the threshold, 0.50, the flow is ATTACK.</span></div></li>
-        <li><div><b>Tune, then test once</b><span>Tree count, depth and learning rate are chosen on a validation split; precision, recall, F1 and the confusion matrix come from the held-out test set.</span></div></li>
+        <li><div><b>Pick features</b><span>The flow's numbers: durations, packet counts and sizes, bytes/s, gaps between packets. IPs, timestamps and labels should be left out. Trees split on raw values, so no scaling is needed.</span></div></li>
+        <li><div><b>Start from the base rate</b><span>Each class starts from how common it is in the training data.</span></div></li>
+        <li><div><b>Fit one small tree per class to the mistakes</b><span>For every class, the gap between the true answer (1 or 0) and the current probability; a depth-4 tree learns to predict it.</span></div></li>
+        <li><div><b>Add them, a little at a time</b><span>Each tree's output is scaled by the learning rate (0.1) and added on. The team's model runs 10 rounds: 60 trees for six classes.</span></div></li>
+        <li><div><b>Turn the totals into probabilities</b><span>Softmax turns the class totals into probabilities that add up to 1. The highest one is the predicted class, for example DoS Hulk at 0.93.</span></div></li>
+        <li><div><b>Tune, then test once</b><span>Rounds, depth and learning rate are chosen on a validation split; per-class precision, recall, F1 and the confusion matrix come from the held-out test set.</span></div></li>
       </ol>
       <div class="gb">
         <div class="gb-bar"><h3>Watch the trees add up</h3>
           <div class="gb-ctl"><label for="trees">Trees: <output id="treesOut" for="trees">8</output></label><input id="trees" type="range" min="1" max="60" value="8"><button class="play" id="play" type="button">Play</button></div></div>
-        <div class="fig"><svg id="gbfig" role="img" aria-label="Made-up training flows on two features with the model's attack area shaded red; the shaded area sharpens as trees are added. Click to place a new flow and see its attack score."></svg></div>
+        <div class="fig"><svg id="gbfig" role="img" aria-label="Made-up training flows on two features with the model's attack area shaded red; the shaded area sharpens as trees are added. Click to place a new flow and see its attack probability."></svg></div>
         <p id="verdict" aria-live="polite"></p>
-        <p class="cap">Drag the slider or press Play to add trees; click or tap the chart to move the new flow. Points are made up; this demo uses depth-2 trees and a learning rate of 0.3 so the change is easy to see.</p>
+        <p class="cap">Drag the slider or press Play to add trees; click or tap the chart to move the new flow. Points are made up; this demo uses depth-2 trees and a learning rate of 0.3 so the change is easy to see. It has two classes for clarity; the real model does the same for each of its six classes at once.</p>
       </div>
     </div>
   </div>
@@ -182,8 +182,9 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--hot);outline-offset
         <li>Find unique IP endpoints and summarise each pair, keeping direction</li>
         <li>Draw endpoints and connections in Qt Graphics View</li>
         <li>Select a node or connection and see its details</li>
-        <li>Classify every flow with gradient boosting implemented in C++</li>
-        <li>Report precision, recall, F1 and a confusion matrix on a held-out set</li>
+        <li>Name the attack type for every flow with multi-class gradient boosting (XGBoost, called from C++)</li>
+        <li>Report per-class precision, recall, F1 and a confusion matrix on a held-out set</li>
+        <li>An interactive dashboard where every chart filters the others</li>
         <li>Show flagged counts on connections, with the original records one click away</li>
         <li>Tests, documentation and a repeatable demo</li>
       </ul></div>
@@ -212,13 +213,14 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--hot);outline-offset
 <section class="band features" id="features">
   <div class="wrap">
     <h2>Explore the features</h2>
-    <p class="lead">Five views of the same capture week, each on its own page. They run on generated sample data until the CSV reader and classifier are connected.</p>
+    <p class="lead">Six views of the same capture week, each on its own page. They run on generated sample data until the CSV reader and classifier are connected.</p>
     <div class="fgrid">
+      <a class="fcard" href="dashboard.html"><svg viewBox="0 0 52 40" aria-hidden="true"><rect x="2" y="2" width="22" height="14" rx="2" fill="#18181b" stroke="#a3a3aa" stroke-width="1.5"/><rect x="28" y="2" width="22" height="14" rx="2" fill="#2a0705" stroke="#e10600" stroke-width="1.5"/><rect x="2" y="20" width="48" height="18" rx="2" fill="#18181b" stroke="#a3a3aa" stroke-width="1.5"/><g fill="#6b6b74"><rect x="7" y="29" width="4" height="6"/><rect x="13" y="26" width="4" height="9"/><rect x="31" y="28" width="4" height="7"/><rect x="37" y="30" width="4" height="5"/></g><g fill="#e10600"><rect x="19" y="23" width="4" height="12"/><rect x="25" y="25" width="4" height="10"/></g></svg><h3>Dashboard</h3><p>Everything on one screen: drag across the timeline or click any chart, and every other view follows.</p><span>Open the dashboard →</span></a>
       <a class="fcard" href="traffic.html"><svg viewBox="0 0 52 40" aria-hidden="true"><line x1="2" y1="20" x2="50" y2="20" stroke="#a3a3aa"/><g fill="#d4d4d8"><rect x="4" y="12" width="5" height="8"/><rect x="11" y="8" width="5" height="12"/><rect x="25" y="4" width="5" height="16"/><rect x="39" y="10" width="5" height="10"/></g><rect x="18" y="2" width="5" height="18" fill="#e10600"/><rect x="32" y="6" width="5" height="14" fill="#e10600"/><g fill="#6b6b74"><rect x="4" y="20" width="5" height="6"/><rect x="11" y="20" width="5" height="9"/><rect x="25" y="20" width="5" height="12"/><rect x="39" y="20" width="5" height="7"/></g><rect x="18" y="20" width="5" height="16" fill="#e10600"/><rect x="32" y="20" width="5" height="10" fill="#e10600"/></svg><h3>Device traffic</h3><p>Packets a device sent and received over time, with the flagged share in red, its busiest peers and services.</p><span>Open traffic →</span></a>
-      <a class="fcard" href="connections.html"><svg viewBox="0 0 52 40" aria-hidden="true"><g stroke="#5a5a62" stroke-width="2"><line x1="10" y1="10" x2="26" y2="30"/><line x1="10" y1="10" x2="30" y2="8"/><line x1="26" y1="30" x2="30" y2="8"/></g><line x1="30" y1="8" x2="46" y2="28" stroke="#e10600" stroke-width="3"/><line x1="26" y1="30" x2="46" y2="28" stroke="#e10600" stroke-width="3"/><circle cx="10" cy="10" r="4" fill="#ececec"/><circle cx="26" cy="30" r="4" fill="#ececec"/><circle cx="30" cy="8" r="4" fill="#ececec"/><circle cx="46" cy="28" r="5" fill="#e10600"/></svg><h3>Device connections</h3><p>A map of which devices talked to each other; red links carry flows the model flagged.</p><span>Open connections →</span></a>
+      <a class="fcard" href="connections.html"><svg viewBox="0 0 52 40" aria-hidden="true"><g stroke="#5a5a62" stroke-width="2"><line x1="10" y1="10" x2="26" y2="30"/><line x1="10" y1="10" x2="30" y2="8"/><line x1="26" y1="30" x2="30" y2="8"/></g><line x1="30" y1="8" x2="46" y2="28" stroke="#e10600" stroke-width="3"/><line x1="26" y1="30" x2="46" y2="28" stroke="#e10600" stroke-width="3"/><circle cx="10" cy="10" r="4" fill="#ececec"/><circle cx="26" cy="30" r="4" fill="#ececec"/><circle cx="30" cy="8" r="4" fill="#ececec"/><circle cx="46" cy="28" r="5" fill="#e10600"/></svg><h3>Device connections</h3><p>A map of which devices talked to each other and over which protocol; red links carry flows the model flagged.</p><span>Open connections →</span></a>
       <a class="fcard" href="intrusions.html"><svg viewBox="0 0 52 40" aria-hidden="true"><g fill="#18181b"><rect x="2" y="4" width="48" height="8" rx="2"/><rect x="2" y="16" width="48" height="8" rx="2"/><rect x="2" y="28" width="48" height="8" rx="2"/></g><rect x="8" y="5" width="12" height="6" rx="1" fill="#ffb4a6"/><rect x="14" y="17" width="20" height="6" rx="1" fill="#e10600"/><rect x="28" y="29" width="8" height="6" rx="1" fill="#a3a3aa"/><rect x="38" y="29" width="10" height="6" rx="1" fill="#ff6b5e"/></svg><h3>Intrusion types</h3><p>Which intrusions took place, from TCP flooding and botnets to infiltration, and when.</p><span>Open intrusion types →</span></a>
       <a class="fcard" href="brute-force.html"><svg viewBox="0 0 52 40" aria-hidden="true"><rect x="12" y="16" width="28" height="20" rx="3" fill="#18181b" stroke="#a3a3aa" stroke-width="2"/><path d="M18 16v-5a8 8 0 0 1 16 0v5" fill="none" stroke="#a3a3aa" stroke-width="2.5"/><circle cx="26" cy="25" r="3" fill="#e10600"/><line x1="26" y1="27" x2="26" y2="31" stroke="#e10600" stroke-width="2.5"/></svg><h3>Brute force and web attacks</h3><p>FTP and SSH password guessing next to web login, XSS and SQL injection attacks.</p><span>Open brute force & web →</span></a>
-      <a class="fcard" href="confidence.html"><svg viewBox="0 0 52 40" aria-hidden="true"><g fill="#6b6b74"><rect x="3" y="14" width="6" height="22"/><rect x="11" y="24" width="6" height="12"/><rect x="19" y="30" width="6" height="6"/></g><g fill="#e10600"><rect x="29" y="28" width="6" height="8"/><rect x="37" y="18" width="6" height="18"/><rect x="45" y="6" width="5" height="30"/></g><line x1="27" y1="2" x2="27" y2="38" stroke="#fff" stroke-width="1.5" stroke-dasharray="3 3"/></svg><h3>Model confidence</h3><p>How sure the model is: score distributions, a live threshold slider and the confusion matrix.</p><span>Open confidence →</span></a>
+      <a class="fcard" href="confidence.html"><svg viewBox="0 0 52 40" aria-hidden="true"><g fill="#6b6b74"><rect x="3" y="14" width="6" height="22"/><rect x="11" y="24" width="6" height="12"/><rect x="19" y="30" width="6" height="6"/></g><g fill="#e10600"><rect x="29" y="28" width="6" height="8"/><rect x="37" y="18" width="6" height="18"/><rect x="45" y="6" width="5" height="30"/></g><line x1="27" y1="2" x2="27" y2="38" stroke="#fff" stroke-width="1.5" stroke-dasharray="3 3"/></svg><h3>Model confidence</h3><p>How sure the model is about each class it picks, which answers to trust, and where it mixes attack types up.</p><span>Open confidence →</span></a>
     </div>
   </div>
 </section>
@@ -286,10 +288,10 @@ const drawGb=()=>{
   const qs=score([q.x,q.y],T),atk=qs>=THRESH;
   s+=`<circle cx="${X(q.x)}" cy="${Y(q.y)}" r="9" fill="#fff" stroke="${atk?'#e10600':'#5a5a62'}" stroke-width="4"/>`;
   if(W>=520){s+=`<text x="${m.l+iw/2}" y="${H-10}" fill="#a3a3aa" font-size="13" text-anchor="middle">Flow packets/s</text><text transform="translate(16 ${m.t+ih/2}) rotate(-90)" fill="#a3a3aa" font-size="13" text-anchor="middle">Flow duration</text>`}
-  s+=`<g font-size="13" fill="#d4d4d8" style="paint-order:stroke;stroke:#0c0c0e;stroke-width:4px"><circle cx="${m.l+16}" cy="${m.t+18}" r="4.5" fill="#0c0c0e" stroke="#a3a3aa" stroke-width="1.5"/><text x="${m.l+26}" y="${m.t+22}">Benign</text><circle cx="${m.l+90}" cy="${m.t+18}" r="5" fill="#e10600"/><text x="${m.l+100}" y="${m.t+22}">Attack</text><rect x="${m.l+158}" y="${m.t+11}" width="14" height="14" fill="rgba(225,6,0,.35)" stroke="#ff3b2f"/><text x="${m.l+178}" y="${m.t+22}">Scored ATTACK</text></g>`;
+  s+=`<g font-size="13" fill="#d4d4d8" style="paint-order:stroke;stroke:#0c0c0e;stroke-width:4px"><circle cx="${m.l+16}" cy="${m.t+18}" r="4.5" fill="#0c0c0e" stroke="#a3a3aa" stroke-width="1.5"/><text x="${m.l+26}" y="${m.t+22}">Benign</text><circle cx="${m.l+90}" cy="${m.t+18}" r="5" fill="#e10600"/><text x="${m.l+100}" y="${m.t+22}">Attack</text><rect x="${m.l+158}" y="${m.t+11}" width="14" height="14" fill="rgba(225,6,0,.35)" stroke="#ff3b2f"/><text x="${m.l+178}" y="${m.t+22}">Predicted attack</text></g>`;
   svg.innerHTML=s;
   const right=pts.filter(p=>(score([p.x,p.y],T)>=THRESH)===p.atk).length;
-  verdict.innerHTML=`After <b>${T}</b> tree${T===1?'':'s'}, this flow scores <b class="${atk?'atk':''}">${qs.toFixed(2)}</b>, so it is <b class="${atk?'atk':''}">${atk?'ATTACK':'BENIGN'}</b> (threshold 0.50). ${right} of ${pts.length} training points are on the right side.${T>=35?' The thin slivers are overfitting: the trees are memorising single points, which is why the tree count is chosen on validation data.':''}`;
+  verdict.innerHTML=`After <b>${T}</b> tree${T===1?'':'s'}, this flow has P(attack) <b class="${atk?'atk':''}">${qs.toFixed(2)}</b>, so attack is ${atk?'the more':'the less'} likely of the two classes: <b class="${atk?'atk':''}">${atk?'ATTACK':'BENIGN'}</b>. ${right} of ${pts.length} training points are on the right side.${T>=35?' The thin slivers are overfitting: the trees are memorising single points, which is why the tree count is chosen on validation data.':''}`;
 };
 const roGb=new ResizeObserver(drawGb);roGb.observe(svg);
 const setT=v=>{T=Math.max(1,Math.min(MAXT,v));slider.value=T;treesOut.textContent=T;drawGb()};

@@ -60,7 +60,7 @@ td.pred-a{color:var(--hot);font-weight:600}
     <div class="stats" id="stats"></div>
     <div class="panel" style="margin-top:18px">
       <h2 id="chartTitle">Attempts per minute</h2>
-      <div class="legend"><span><i style="background:#e10600"></i>Caught (score ≥ 0.50)</span><span><i style="background:#6b6b74"></i>Missed</span></div>
+      <div class="legend"><span><i style="background:#e10600"></i>Caught (predicted as an attack)</span><span><i style="background:#6b6b74"></i>Missed</span></div>
       <div class="fig" id="afig"><svg id="asvg" role="img" aria-label="Bar chart of attempts per minute, caught in red and missed in grey"></svg></div>
     </div>
     <div class="explain">
@@ -69,8 +69,8 @@ td.pred-a{color:var(--hot);font-weight:600}
     </div>
     <div class="panel" style="margin-top:18px">
       <h2>Sample flows</h2>
-      <p class="sub">The first missed attempts, then the highest-scoring ones.</p>
-      <div class="scroll"><table id="flows"><thead><tr><th>Time</th><th>From</th><th>To</th><th class="num">Packets</th><th class="num">Duration</th><th class="num">Score</th><th>Model</th></tr></thead><tbody></tbody></table></div>
+      <p class="sub">The first missed attempts, then the ones the model was surest about.</p>
+      <div class="scroll"><table id="flows"><thead><tr><th>Time</th><th>From</th><th>To</th><th class="num">Packets</th><th class="num">Duration</th><th>Predicted as</th><th class="num">Confidence</th></tr></thead><tbody></tbody></table></div>
     </div>
   </div>
 </section>
@@ -97,7 +97,7 @@ const TYPES=[
    seen:'The harmful part is inside the request text, which flow records do not include. The model catches fewer than half; spotting XSS reliably needs a web application firewall or the server logs.'},
   {label:'Web Attack - Sql Injection',name:'SQL injection',group:'Web attacks',
    signs:['A short burst of HTTP requests in about two minutes','Requests try database commands in form fields','Looks like ordinary web traffic by size and timing'],
-   seen:'With so few examples and nothing unusual in sizes or timing, most attempts score below the threshold. This is the model’s weakest attack in the sample.'}
+   seen:'With so few examples and nothing unusual in sizes or timing, most attempts are predicted BENIGN, and the ones it catches are often called XSS. This is the model’s weakest attack in the sample.'}
 ];
 TYPES.forEach(t=>{t.fl=S.flows.filter(f=>f.label===t.label);t.c=t.fl.filter(f=>f.pred).length;t.n=t.fl.length});
 let cur=0;
@@ -136,15 +136,15 @@ function render(){
   [...cmp.querySelectorAll('button')].forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.i===cur)));
   const src=[...new Set(fl.map(f=>f.src))],dst=fl[0].dst,port=fl[0].dport;
   compute(t);
-  const peak=Math.max(...bins.map(b=>b.c+b.m)),avg=fl.reduce((s,f)=>s+f.score,0)/fl.length;
+  const peak=Math.max(...bins.map(b=>b.c+b.m)),right=fl.filter(f=>f.predLabel===f.label).length;
   document.getElementById('aTitle').textContent=t.name;
   document.getElementById('aLead').textContent=`${d.name} ${d.date}, ${S.clock(Math.min(...fl.map(f=>f.t)))}–${S.clock(Math.max(...fl.map(f=>f.t)))}: ${src.join(', ')} against ${dst} (${S.device(dst).role.toLowerCase()}) on port ${port}, ${S.service(port)}.`;
-  document.getElementById('stats').innerHTML=[[fmt(t.n),'Attempts (flows)'],[String(peak),'Most in one minute'],[fmt(t.c),'Caught',true],[fmt(t.n-t.c),'Missed'],[avg.toFixed(2),'Average attack score']].map(([v,l,a])=>`<div class="stat${a?' alert':''}"><b>${v}</b><span>${l}</span></div>`).join('');
+  document.getElementById('stats').innerHTML=[[fmt(t.n),'Attempts (flows)'],[String(peak),'Most in one minute'],[fmt(t.c),'Caught',true],[fmt(t.n-t.c),'Missed'],[fmt(right),'Named correctly']].map(([v,l,a])=>`<div class="stat${a?' alert':''}"><b>${v}</b><span>${l}</span></div>`).join('');
   document.getElementById('chartTitle').textContent=`Attempts per minute, ${d.name}`;
   document.getElementById('signs').innerHTML=t.signs.map(x=>`<li>${esc(x)}</li>`).join('');
   document.getElementById('seen').textContent=t.seen;
-  const missed=fl.filter(f=>!f.pred).slice(0,4),best=[...fl].filter(f=>f.pred).sort((a,b)=>b.score-a.score).slice(0,8-missed.length);
-  document.querySelector('#flows tbody').innerHTML=[...missed,...best].sort((a,b)=>a.t-b.t).map(f=>`<tr><td style="white-space:nowrap">${S.clock(f.t)}</td><td>${esc(f.src)}:${f.sport}</td><td>${esc(f.dst)}:${f.dport}</td><td class="num">${fmt(f.fwd+f.bwd)}</td><td class="num">${f.dur>=1000?(f.dur/1000).toFixed(1)+' s':f.dur+' ms'}</td><td class="num">${f.score.toFixed(2)}</td><td class="${f.pred?'pred-a':''}">${f.pred?'ATTACK':'Missed'}</td></tr>`).join('');
+  const missed=fl.filter(f=>!f.pred).slice(0,4),best=[...fl].filter(f=>f.pred).sort((a,b)=>b.conf-a.conf).slice(0,8-missed.length);
+  document.querySelector('#flows tbody').innerHTML=[...missed,...best].sort((a,b)=>a.t-b.t).map(f=>`<tr><td style="white-space:nowrap">${S.clock(f.t)}</td><td>${esc(f.src)}:${f.sport}</td><td>${esc(f.dst)}:${f.dport}</td><td class="num">${fmt(f.fwd+f.bwd)}</td><td class="num">${f.dur>=1000?(f.dur/1000).toFixed(1)+' s':f.dur+' ms'}</td><td class="${f.pred?'pred-a':''}">${f.pred?esc(S.short(f.predLabel)):'BENIGN (missed)'}</td><td class="num">${S.pct(f.conf)}</td></tr>`).join('');
   draw();
 }
 const ro=new ResizeObserver(draw);ro.observe(svg);

@@ -62,7 +62,12 @@ ctest --test-dir build --output-on-failure    # runs tests/auth/test_auth.cpp
 | Option | What it does |
 |---|---|
 | `--skip-login` | Goes straight to the main window (development only) |
-| `--select-flagged` | Starts with the busiest red connection selected |
+| `--select-flagged` | Starts on the Network explorer with the busiest red connection selected |
+| `--network` | Starts on the Network explorer tab instead of the Dashboard |
+| `--filter-class <0-5>` | Starts filtered to one predicted class (numbers in `AttackClasses.h`) |
+| `--filter-protocol <n>` | Starts filtered to one protocol (6 = TCP, 17 = UDP, 1 = ICMP) |
+| `--filter-time HH:MM-HH:MM` | Starts filtered to a time window |
+| `--size WxH` | Window size, e.g. `1360x1560` to capture the whole dashboard |
 | `--screenshot file.png` | Saves a picture of the main window and quits (skips sign-in) |
 | `--login-screenshot file.png [--create]` | Saves a picture of the sign-in (or create-account) window and quits |
 
@@ -70,11 +75,15 @@ ctest --test-dir build --output-on-failure    # runs tests/auth/test_auth.cpp
 
 | Area | Class | File |
 |---|---|---|
-| Header with logo and four counters | `Dashboard` | `src/gui/Dashboard.cpp` |
-| Network graph (ring layout, zoom, pan, drag nodes) | `NetworkGraph`, `NodeItem`, `EdgeItem` | `src/gui/NetworkGraph.cpp`, `NodeItem.cpp`, `EdgeItem.cpp` |
+| Header with logo and four counters (for the flows shown) | `HeaderBar` | `src/gui/HeaderBar.cpp` |
+| Filter bar: active filters, "Predicted attacks only", Clear filters | `MainWindow` | `src/gui/MainWindow.cpp` |
+| **Dashboard tab**: score cards, timeline, predicted-class / protocol / endpoint charts, confusion matrix | `DashboardPage` | `src/gui/DashboardPage.cpp` |
+| Chart widgets (bar chart, timeline, confusion matrix), drawn with QPainter | `BarChart`, `TimelineChart`, `ConfusionMatrixView` | `src/gui/Charts.cpp` |
+| **Network explorer tab**: graph (ring layout, zoom, pan, drag nodes, protocol menu and labels) | `NetworkGraph`, `NodeItem`, `EdgeItem` | `src/gui/NetworkGraph.cpp`, `NodeItem.cpp`, `EdgeItem.cpp` |
 | Details of the selection, or model scores when nothing is selected | `DetailsPanel` | `src/gui/DetailsPanel.cpp` |
-| Flow records with prediction and attack score | `FlowTable` | `src/gui/FlowTable.cpp` |
-| Window, menus and wiring | `MainWindow` | `src/gui/MainWindow.cpp` |
+| Flow records with predicted class, confidence and P(attack) | `FlowTable` | `src/gui/FlowTable.cpp` |
+| Window, menus, tabs, filter and wiring | `MainWindow` | `src/gui/MainWindow.cpp` |
+| Attack classes, filter, metrics (plain C++, unit-tested) | `attack::`, `FlowFilter`, `Confusion` | `include/common/`, `src/common/FlowFilter.cpp` |
 | Made-up data for now | `demo::` functions | `src/gui/DemoData.cpp` |
 | Colours and fonts | Qt Style Sheet | `resources/styles/theme.qss` |
 | Logo | `securoServLogo()` (drawn in code; same shape as `web/logo.svg`) | `src/gui/Logo.cpp` |
@@ -104,11 +113,16 @@ How accounts are kept:
 
 Visual rules from the brief are built in:
 
-- A red edge means one or more of its flows was classified ATTACK. The edge label and details always
-  show "x of n flagged", and the panel repeats that red is not confirmation.
-- Line width = number of flows; node size = flows involving that endpoint.
-- Each flow shows an attack score from 0 to 1 (two decimals), called a score rather than a probability.
-  The threshold and model settings are in the model overview, which appears when nothing is selected.
+- A red edge means the model predicted an attack class for one or more of its flows. The edge label
+  shows the main attack type and "x/n" (e.g. "Hulk 58/64"), and the panel repeats that red is not confirmation.
+- Line width = number of flows; node size = flows involving that endpoint; line style = protocol
+  (TCP solid, UDP dashed, ICMP dotted, other dash-dot). Hover or click a connection to see its protocol,
+  or tick "Protocol labels" to show it on every connection.
+- Each flow shows its predicted class, the model's confidence in it, and P(attack) = 1 − P(BENIGN).
+  Model settings and per-class recall are in the model overview, which appears when nothing is selected.
+- One filter drives everything: clicking a dashboard chart (class, protocol, time window, matrix cell),
+  the protocol menu above the graph, or "Predicted attacks only" changes the header counters, graph,
+  details and table together. Clicking the same bar again removes that filter.
 - Direction is kept: the details panel shows flows A → B and B → A separately.
 
 ## Connecting the real modules
@@ -118,22 +132,20 @@ block showing the three calls:
 
 ```cpp
 auto flows       = loadFlows(path.toStdString());          // src/data/CsvReader.cpp
-auto predictions = predictFlows(model, flows);              // XGBoost model in ml/ (interface to be agreed)
-auto graph       = buildNetworkGraph(flows, predictions);   // src/data/FlowProcessor.cpp
-setData(std::move(flows), std::move(predictions), std::move(graph),
-        describeModel(model), QFileInfo(path).fileName());
+auto predictions = predictFlows(model, flows);              // XGBoost model in ml/: one probability per class
+setData(std::move(flows), std::move(predictions), describeModel(model), QFileInfo(path).fileName());
 ```
 
 Requirements for those functions, so the GUI can use their output unchanged:
 
 - `FlowRecord::id` must equal the record's position in the vector (0, 1, 2 …).
-- `predictions[i]` must be the prediction for `flows[i]`, with `attackScore` from 0 to 1 and
-  `predictedAttack == (attackScore >= threshold)`.
-- `describeModel()` fills `ModelInfo` (trees, depth, learning rate, threshold, feature importance).
-- The ML team's model is XGBoost multi-class (`ml/README.md`): it returns a probability per class, so
-  `Prediction` will grow a class and per-class probabilities once the class list is agreed.
-- `EdgeSummary::predictedAttackFlows` and `NodeData::flaggedFlows` are filled after predictions
-  exist (see `demo::buildGraph` for a working example).
+- `predictions[i]` must be the prediction for `flows[i]`: copy the six probabilities from
+  `XGBoosterPredictFromDMatrix` (shape N × 6) into `probabilities`, then call `pickClass()`.
+- The class order must match `include/common/AttackClasses.h` (0 BENIGN, 1 DoS Hulk, 2 DoS GoldenEye,
+  3 DoS slowloris, 4 DoS Slowhttptest, 5 Heartbleed).
+- `describeModel()` fills `ModelInfo` (rounds, depth, learning rate, feature importance).
+- The graph is rebuilt from the filtered flows on every filter change (`MainWindow::applyFilter`,
+  using `demo::buildGraph` for now); a real flow processor must fill `protocolFlows` and `classFlows` too.
 
 Then add the new `.cpp` files to `GUI_SOURCES` in `CMakeLists.txt` and replace the
 model-overview numbers with `ModelEvaluator` results from the held-out test set.
@@ -146,26 +158,29 @@ background thread so the window stays responsive.
 
 | File | What it is |
 |---|---|
-| `index.html` | Landing page: Three.js (r128, cdnjs) 3D globe, the desktop app, an interactive gradient-boosting demo, scope, and links to the five feature pages |
+| `index.html` | Landing page: Three.js (r128, cdnjs) 3D globe, the desktop app, an interactive gradient-boosting demo, scope, and links to the six feature pages |
+| `dashboard.html` | **Dashboard** — the whole week on one screen: drag across the timeline or click any bar (predicted type, protocol, device, confidence band) or matrix cell, and every other view and the flow table follow; filters show as removable chips |
 | `traffic.html` | **Device traffic** — pick a device and day; packets sent (up) and received (down) over time with the flagged share in red, busiest peers, services |
-| `connections.html` | **Device connections** — network graph: internal devices on a ring, outside services and attacker addresses in columns; links coloured by how many of their flows were flagged; click a device or link for details |
-| `intrusions.html` | **Intrusion types** — DoS / TCP flooding, port scan, password brute force, web attack, botnet, infiltration, Heartbleed: week timeline, type cards with how much the model caught, full label table |
+| `connections.html` | **Device connections** — network graph: internal devices on a ring, outside services and attacker addresses in columns; links coloured by how many of their flows were flagged and styled by protocol (TCP solid, UDP dashed, ICMP dotted); protocol filter and labels; click a device or link for details, including the attack types predicted. Accepts `?proto=UDP` and `?ip=…` in the address |
+| `intrusions.html` | **Intrusion types** — DoS / TCP flooding, port scan, password brute force, web attack, botnet, infiltration, Heartbleed: week timeline, type cards with how much the model caught, full label table with how often the model named the right type and its most common wrong answer |
 | `brute-force.html` | **Brute force and web attacks** — FTP/SSH password guessing against web login brute force, XSS and SQL injection: attempts per minute, how each looks in flow data, sample flows |
-| `confidence.html` | **Model confidence** — score histograms for benign flows and real attacks, live threshold slider updating precision, recall, F1 and the confusion matrix, confidence bands, average score per attack |
+| `confidence.html` | **Model confidence** — how sure the model was (right answers vs wrong ones), a "trust above" slider showing how many flows would go to a person, a confusion matrix by kind of attack (click a cell to see those flows with their top three class probabilities), and a per-label table |
 | `login.html` | Sign-in page described above |
 | `site.css`, `site.js` | Shared styles, header (one button per feature page, plus Sign in / Sign out; folds into a "Features" menu on narrow screens) and footer |
 | `transitions.css`, `transitions.js` | **Page transitions** on every page: the header stays in place, the page slides left or right (by page order, or by history for the Back/Forward buttons), the highlighted feature button glides to the new one; links within a page scroll smoothly; pages are prefetched on hover. Uses cross-document View Transitions (Chrome/Edge 126+, Safari 18.2+); other browsers get a short fade; off when the system asks for reduced motion. `transitions.js` must load in `<head>` without `async`/`defer` |
-| `data.js` | **Sample data** used by the feature pages: about 3,500 generated flows over the CIC-IDS2017 capture week (3–7 July 2017), same victim network, attacker addresses and attack schedule, with simulated attack scores |
+| `data.js` | **Sample data** used by the feature pages: about 3,500 generated flows over the CIC-IDS2017 capture week (3–7 July 2017), same victim network, attacker addresses and attack schedule, with simulated multi-class predictions (predicted class, confidence, top three probabilities) |
 | `logo.svg` | Logo |
 
 The feature pages read everything from `window.SS` in `data.js` (`flows`, `devices`, `cats`, `days`).
 To show real results, replace `data.js` with a file in the same shape exported from the app
-(one object per flow: `day`, `t` (minutes since midnight), `src`, `dst`, `sport`, `dport`, `proto`,
-`fwd`, `bwd`, `bytes`, `dur`, `label`, `score`, `pred`).
+(one object per flow: `day`, `t` (minutes since midnight), `src`, `dst`, `sport`, `dport`, `proto`
+(`TCP`/`UDP`/`ICMP`), `fwd`, `bwd`, `bytes`, `dur`, `label`, `predLabel`, `conf`, `probs` (top three
+`[class, probability]`), `score` (P(attack)), `pred` (predicted class is not BENIGN)).
 
-**Intrusion type:** the gradient-boosting model is binary (ATTACK or not). The type shown on the
-Intrusion types and Brute force pages comes from the dataset's own labels. Naming the type for new,
-unlabelled traffic would need a multi-class model (one set of trees per type).
+**Intrusion type:** the model is multi-class, so the pages show the type it predicts next to the
+dataset's label. The simulated model in `data.js` knows every label in the sample week; the team's
+trained model currently knows the six Wednesday classes (see `AttackClasses.h`), so the other attack
+types need more training data before the real model can name them.
 
 Open the site through a local server so the shared files load:
 

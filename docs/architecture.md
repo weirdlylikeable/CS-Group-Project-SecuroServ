@@ -52,25 +52,47 @@ struct FlowRecord {
 
 Do not assume every dataset variant contains all these columns. Keep optional fields optional or define validity flags. Preserve the original label separately from model predictions.
 
+The model's classes are listed once, in `include/common/AttackClasses.h`. They are the six labels in
+`data/train.csv` (column `Label`, CIC-IDS2017 Wednesday capture):
+
+| Number | Class |
+|---|---|
+| 0 | BENIGN |
+| 1 | DoS Hulk |
+| 2 | DoS GoldenEye |
+| 3 | DoS slowloris |
+| 4 | DoS Slowhttptest |
+| 5 | Heartbleed |
+
+This mapping was worked out from the data (rows per label match Wednesday's label counts, and the
+attack rows appear in the order of the published attack schedule). If the ML team re-encodes the
+labels or adds classes, change `AttackClasses.h` to match.
+
 ```cpp
 struct Prediction {
     std::size_t flowId{};
-    bool predictedAttack{};   // attackScore >= ModelInfo::threshold
-    double attackScore{};     // 0..1
+    int predictedClass = 0;                       // index of the highest probability
+    std::array<double, 6> probabilities{};        // P(class 0..5), from multi:softprob, sum to 1
+    bool isAttack() const;                        // predictedClass != BENIGN
+    double confidence() const;                    // probabilities[predictedClass]
+    double attackProbability() const;             // 1 - P(BENIGN)
 };
 
 struct ModelInfo {            // shown in the GUI's model overview
-    std::string name = "Gradient boosting";
-    int treeCount{};
+    std::string name = "Gradient boosting (XGBoost)";
+    std::string objective = "multi:softprob";
+    int classCount = 6;
+    int rounds{};             // each round adds one tree per class
     int maxDepth{};
     double learningRate{};
-    double threshold = 0.5;
     std::vector<std::pair<std::string, double>> featureImportance;   // most important first
     bool simulated = false;
 };
 ```
 
-`attackScore` is `sigmoid(baseScore + learningRate × sum of tree outputs)`. Call it an attack score, not a guaranteed probability: boosted trees are only roughly calibrated unless calibration is added and checked. Choose the threshold on validation data, never on the test set.
+With `multi:softprob`, XGBoost returns one probability per class for each flow (softmax of the
+per-class tree sums). Call them the model's confidence, not guaranteed odds: boosted trees are only
+roughly calibrated unless calibration is added and checked on validation data.
 
 ```cpp
 struct NodeData {
@@ -82,8 +104,11 @@ struct EdgeSummary {
     std::string endpointA;
     std::string endpointB;
     std::size_t flowCount{};
+    std::size_t flowsAtoB{}, flowsBtoA{};
     double totalBytes{};              // Only if correctly computed from available fields
     std::size_t predictedAttackFlows{};
+    std::map<int, std::size_t> protocolFlows;     // protocol number -> flows (6 TCP, 17 UDP, 1 ICMP)
+    std::array<std::size_t, 6> classFlows{};      // predicted class -> flows
     std::vector<std::size_t> flowIds;
 };
 
@@ -93,7 +118,7 @@ struct GraphData {
 };
 ```
 
-Keep original direction at the flow-record level. The first graph can use an undirected IP-pair edge for readability, but retain directional counts or the original flow IDs so that direction is not lost. Decide whether protocol is part of the visual edge grouping; for the first version, IP-pair aggregation is acceptable, with protocol counts shown in details.
+Keep original direction at the flow-record level. The first graph can use an undirected IP-pair edge for readability, but retain directional counts or the original flow IDs so that direction is not lost. Edges are grouped by IP pair; the protocols used are counted per edge (`protocolFlows`), drawn as the line style (TCP solid, UDP dashed, ICMP dotted) and listed under "Connected over" in the details panel.
 
 ## 3. Suggested module interfaces
 
@@ -191,17 +216,19 @@ SecuroServ/
 ├── CMakeLists.txt          # app, tests, optional ML tools (SECUROSERV_BUILD_ML_TOOLS)
 ├── include/
 │   ├── auth/               # sign-in rules and user store
-│   ├── common/             # FlowRecord.h, Prediction.h, GraphData.h, ModelInfo.h
-│   └── gui/                # Qt widgets
+│   ├── common/             # AttackClasses.h, FlowRecord.h, Prediction.h, GraphData.h, ModelInfo.h,
+│   │                       # FlowFilter.h, Metrics.h (plain C++, no Qt)
+│   └── gui/                # Qt widgets (HeaderBar, DashboardPage, Charts, NetworkGraph, ...)
 ├── src/
 │   ├── main.cpp
 │   ├── auth/
+│   ├── common/             # FlowFilter.cpp
 │   ├── gui/
 │   └── Day1Folder/main.cpp # Day 1 CSV consistency check (separate program: csv_check)
 ├── ml/                     # XGBoost training and CSV tools (C++), data cleaning (Python), ml/README.md
 ├── data/                   # train.csv.gz, VALIDATE.csv.gz
 ├── resources/              # Qt resources: styles/theme.qss
-├── tests/auth/             # test_auth.cpp (ctest)
+├── tests/                  # auth/test_auth.cpp, common/test_flowfilter.cpp (ctest)
 ├── web/                    # project website
 └── docs/                   # architecture.md, frontend.md
 ```
