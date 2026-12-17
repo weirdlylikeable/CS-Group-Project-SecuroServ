@@ -45,6 +45,12 @@ Never write a login into the code or docs: GitGuardian checks every pull request
 the source and fails the check if it finds one. Tests generate their passwords at run time
 (`makePassword()` in `tests/auth/test_auth.cpp`).
 
+### Command-line tools
+
+`cmake -S . -B build -DSECUROSERV_BUILD_ML_TOOLS=ON` also builds `csv_check` (the Day 1 CSV
+consistency check in `src/Day1Folder/main.cpp`, reads `data/monday.csv`) and the ML tools in `ml/`
+(`ml_train` needs XGBoost).
+
 ### Run the tests
 
 ```bash
