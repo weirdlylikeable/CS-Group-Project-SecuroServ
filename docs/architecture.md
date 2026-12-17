@@ -200,7 +200,7 @@ SecuroServ/
 │   └── Day1Folder/main.cpp # Day 1 CSV consistency check (separate program: csv_check)
 ├── ml/                     # XGBoost training and CSV tools (C++), data cleaning (Python), ml/README.md
 ├── data/                   # train.csv.gz, VALIDATE.csv.gz
-├── resources/              # Qt resources: theme.qss, logo.svg
+├── resources/              # Qt resources: styles/theme.qss
 ├── tests/auth/             # test_auth.cpp (ctest)
 ├── web/                    # project website
 └── docs/                   # architecture.md, frontend.md
