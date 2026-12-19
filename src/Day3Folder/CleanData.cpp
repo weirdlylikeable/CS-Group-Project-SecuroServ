@@ -8,25 +8,35 @@
 //      (-999 is the model's "missing" value, see ml/model_loader.cpp)
 //   4. skips broken rows (wrong number of values, or a label we don't know) and counts them
 //
-// It reads ONE line, writes ONE line, and forgets it. So it only needs a few MB of
-// memory, however big the files are.
+// How it stays fast and small:
+//   * it reads the file in blocks of 256 KB instead of line by line,
+//   * it looks at each value where it already is in the block (string_view) instead of copying it,
+//   * it collects the output in a block of the same size and writes that in one go,
+//   * it skips the slow checks for ordinary numbers (almost every value).
+//   Only these two blocks are in memory, so the whole program needs under 5 MB of RAM,
+//   however big the files are.
 //
 // How to run it:
 //   CleanData                         cleans the days listed in main() (files in data/)
 //   CleanData input.csv output.csv    cleans one file
 
 #include <cctype>
+#include <cstdio>
+#include <cstring>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace std;
 
 // The value written when a number is missing.
 const string MISSING = "-999.0";   // written the same way as in train.csv
+
+// Size of the blocks we read and write.
+const size_t BLOCK_SIZE = 256 * 1024;   // 256 KB (bigger blocks use more RAM and aren't faster)
 
 // The feature columns the model uses, in the order it expects them.
 // (The label is written before these.)
@@ -53,7 +63,8 @@ const vector<string> FEATURE_COLUMNS = {
 // A number for every label in CIC-IDS2017.
 // 0-5 are the six classes the current model knows; keep them the same as
 // include/common/AttackClasses.h in the app. The rest come from the other days.
-const map<string, int> LABEL_NUMBERS = {
+// (less<> lets us look labels up without copying them into a string first.)
+const map<string, int, less<>> LABEL_NUMBERS = {
     {"BENIGN", 0},
     {"DoS Hulk", 1},
     {"DoS GoldenEye", 2},
@@ -70,63 +81,82 @@ const map<string, int> LABEL_NUMBERS = {
     {"Web Attack - XSS", 13},
     {"Web Attack - Sql Injection", 14}};
 
+// The label numbers as text, ready to write (quicker than converting every row).
+const string LABEL_TEXT[] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14"};
+
 // Number of classes the model in ml/ is set up for (num_class).
 const int MODEL_CLASSES = 6;
 
-// Remove spaces, tabs and line-break characters from both ends.
-string trim(const string& value)
+// A string_view is a "window" onto text that already exists: a start and a length.
+// Making one copies nothing, which is what makes this program fast.
+
+inline bool isBlank(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
+
+// Remove spaces, tabs and line-break characters from both ends (just moves the window).
+// The quick check is in trim(); the rare real trimming is in trimEnds().
+string_view trimEnds(string_view value)
 {
-    size_t start = value.find_first_not_of(" \t\r\n");
-    if (start == string::npos)
-        return "";
-    size_t end = value.find_last_not_of(" \t\r\n");
+    const char* blanks = " \t\r\n";
+    size_t start = value.find_first_not_of(blanks);
+    if (start == string_view::npos)
+        return {};
+    size_t end = value.find_last_not_of(blanks);
     return value.substr(start, end - start + 1);
 }
 
-// Split one line at the commas. Keeps an empty last value ("a,b," gives 3 values).
-// (The CIC-IDS2017 files don't put commas inside quotes, so this is enough.)
-vector<string> splitCSVLine(const string& line)
+inline string_view trim(string_view value)
 {
-    vector<string> values;
-    string value;
-    for (char c : line) {
-        if (c == ',') {
-            values.push_back(trim(value));
-            value.clear();
-        } else {
-            value += c;
+    if (value.empty() || (!isBlank(value.front()) && !isBlank(value.back())))
+        return value;   // nothing to trim (almost every value): stop here
+    return trimEnds(value);
+}
+
+// Split one line at the commas into windows onto the line. Nothing is copied, and the
+// values are not trimmed yet (we only trim the ones we use).
+// Keeps an empty last value ("a,b," gives 3 values).
+// (The CIC-IDS2017 files don't put commas inside quotes, so this is enough.)
+void splitLine(string_view line, vector<string_view>& values)
+{
+    values.clear();   // reuse the same vector for every line
+    size_t start = 0;
+    for (size_t i = 0; i < line.size(); i++) {
+        if (line[i] == ',') {
+            values.emplace_back(line.data() + start, i - start);
+            start = i + 1;
         }
     }
-    values.push_back(trim(value));
-    return values;
+    values.emplace_back(line.data() + start, line.size() - start);
 }
 
 // True for NaN, Infinity and -Infinity, however they are written ("nan", "inf", "+Infinity", ...).
-bool isNanOrInfinity(string value)
+bool isNanOrInfinity(string_view value)
 {
-    for (char& c : value)
-        c = char(tolower(c));
+    if (!value.empty() && value[0] >= '0' && value[0] <= '9')
+        return false;   // starts with a digit: an ordinary number (almost every value)
     if (!value.empty() && (value[0] == '+' || value[0] == '-'))
-        value.erase(0, 1);
-    return value == "nan" || value == "inf" || value == "infinity";
+        value.remove_prefix(1);
+    // Quick exit for ordinary numbers: they start with a digit, not with n or i.
+    if (value.empty() || (value[0] != 'n' && value[0] != 'N' && value[0] != 'i' && value[0] != 'I'))
+        return false;
+    string lower(value);
+    for (char& c : lower)
+        c = char(tolower(c));
+    return lower == "nan" || lower == "inf" || lower == "infinity";
 }
 
 // The original files write the web-attack labels with an odd dash, like "Web Attack – XSS".
 // Rewrite them with a normal "-" so they match LABEL_NUMBERS.
-string fixLabel(const string& label)
+string fixLabel(string_view label)
 {
-    string clean = trim(label);
-    if (clean.rfind("Web Attack", 0) == 0) {   // starts with "Web Attack"
-        for (string attack : {"Brute Force", "XSS", "Sql Injection"})
-            if (clean.find(attack) != string::npos)
-                return "Web Attack - " + attack;
-    }
-    return clean;
+    for (string attack : {"Brute Force", "XSS", "Sql Injection"})
+        if (label.find(attack) != string_view::npos)
+            return "Web Attack - " + attack;
+    return string(label);
 }
 
 // Position of a column in the header, or -1 if it isn't there.
 // (The original files have "Fwd Header Length" twice; this finds the first one.)
-int findColumn(const vector<string>& header, const string& name)
+int findColumn(const vector<string_view>& header, const string& name)
 {
     for (size_t i = 0; i < header.size(); i++)
         if (header[i] == name)
@@ -134,95 +164,186 @@ int findColumn(const vector<string>& header, const string& name)
     return -1;
 }
 
+// The output is collected here and written to the file one block at a time.
+// add() is a plain memory copy, which is much cheaper than many small string appends.
+struct OutputBlock {
+    FILE* file = nullptr;
+    vector<char> buffer = vector<char>(BLOCK_SIZE);
+    size_t used = 0;
+
+    void add(string_view text)
+    {
+        if (used + text.size() > buffer.size())
+            writeOut();                    // full: write what we have first
+        if (text.size() > buffer.size())
+            buffer.resize(text.size());    // (only for a value longer than a whole block)
+        memcpy(buffer.data() + used, text.data(), text.size());
+        used += text.size();
+    }
+    void add(char c)
+    {
+        if (used == buffer.size())
+            writeOut();
+        buffer[used++] = c;
+    }
+    void writeOut()
+    {
+        fwrite(buffer.data(), 1, used, file);
+        used = 0;
+    }
+};
+
 // Clean one file. Returns false if it could not be done.
 bool cleanFile(const string& inputPath, const string& outputPath)
 {
     cout << "\nCleaning " << inputPath << endl;
 
-    ifstream input(inputPath);
-    if (!input.is_open()) {
+    FILE* input = fopen(inputPath.c_str(), "rb");
+    if (!input) {
         cout << "  Error: cannot open " << inputPath << endl;
         return false;
     }
 
-    // ---- Step 1: read the header and find the columns we need ----
-    string line;
-    if (!getline(input, line)) {
-        cout << "  Error: the file is empty" << endl;
-        return false;
-    }
-    vector<string> header = splitCSVLine(line);
-
-    int labelColumn = findColumn(header, "Label");
-    vector<int> featureColumns;
-    bool allFound = labelColumn >= 0;
-    if (labelColumn < 0)
-        cout << "  Error: missing column: Label" << endl;
-    for (const string& name : FEATURE_COLUMNS) {
-        int column = findColumn(header, name);
-        if (column < 0) {
-            cout << "  Error: missing column: " << name << endl;
-            allFound = false;
-        }
-        featureColumns.push_back(column);
-    }
-    if (!allFound)
-        return false;
-
-    // ---- Step 2: open the output file and write its header ----
     filesystem::path outputFolder = filesystem::path(outputPath).parent_path();
     if (!outputFolder.empty())
         filesystem::create_directories(outputFolder);   // e.g. make "output/" if it's not there
 
-    ofstream output(outputPath);
-    if (!output.is_open()) {
-        cout << "  Error: cannot create " << outputPath << endl;
-        return false;
-    }
-    output << "Label";
-    for (const string& name : FEATURE_COLUMNS)
-        output << "," << name;
-    output << "\n";
+    OutputBlock output;               // the file is opened once the header has been checked
 
-    // ---- Step 3: one row at a time: check it, then write it ----
+    // What we learn from the header line
+    bool haveHeader = false, ok = true;
+    size_t columnCount = 0;
+    int labelColumn = -1;
+    vector<int> featureColumns;
+
+    // Counts for the summary
     long long rowsWritten = 0, wrongLength = 0, unknownLabel = 0, missingValues = 0;
-    map<int, long long> rowsPerLabel;
+    long long rowsPerLabel[16] = {};  // rows counted for each label number
     string firstUnknownLabel;
 
-    while (getline(input, line)) {
-        if (trim(line).empty())
-            continue;   // blank line
+    vector<string_view> values;       // the values of the current line (reused)
 
-        vector<string> values = splitCSVLine(line);
-        if (values.size() != header.size()) {
-            wrongLength++;
-            continue;
+    // ---- What to do with each line ----
+    auto handleLine = [&](string_view line) {
+        if (!ok)
+            return;
+        if (trim(line).empty())
+            return;   // blank line
+        splitLine(line, values);
+
+        // Step 1: the first line is the header. Find the columns we need.
+        if (!haveHeader) {
+            haveHeader = true;
+            for (string_view& name : values)
+                name = trim(name);   // the original files have spaces around the names
+            columnCount = values.size();
+            labelColumn = findColumn(values, "Label");
+            if (labelColumn < 0) {
+                cout << "  Error: missing column: Label" << endl;
+                ok = false;
+            }
+            for (const string& name : FEATURE_COLUMNS) {
+                int column = findColumn(values, name);
+                if (column < 0) {
+                    cout << "  Error: missing column: " << name << endl;
+                    ok = false;
+                }
+                featureColumns.push_back(column);
+            }
+            if (!ok)
+                return;
+
+            // Step 2: open the output file and write its header.
+            output.file = fopen(outputPath.c_str(), "wb");
+            if (!output.file) {
+                cout << "  Error: cannot create " << outputPath << endl;
+                ok = false;
+                return;
+            }
+            output.add("Label");
+            for (const string& name : FEATURE_COLUMNS) {
+                output.add(',');
+                output.add(name);
+            }
+            output.add('\n');
+            return;
         }
 
-        string label = fixLabel(values[labelColumn]);
+        // Step 3: an ordinary row. Check it, then add it to the output block.
+        if (values.size() != columnCount) {
+            wrongLength++;
+            return;
+        }
+        string_view label = trim(values[labelColumn]);
+        string fixed;
+        if (label.rfind("Web Attack", 0) == 0) {   // starts with "Web Attack"
+            fixed = fixLabel(label);
+            label = fixed;
+        }
         auto found = LABEL_NUMBERS.find(label);
         if (found == LABEL_NUMBERS.end()) {
             if (unknownLabel == 0)
-                firstUnknownLabel = label;
+                firstUnknownLabel = string(label);
             unknownLabel++;
-            continue;
+            return;
         }
 
-        output << found->second;   // label number first
+        output.add(LABEL_TEXT[found->second]);  // label number first
         for (int column : featureColumns) {
-            const string& value = values[column];
-            if (value.empty() || isNanOrInfinity(value)) {
-                output << "," << MISSING;
+            string_view value = trim(values[column]);
+            output.add(',');
+            bool ordinaryNumber = !value.empty() && value[0] >= '0' && value[0] <= '9';
+            if (!ordinaryNumber && (value.empty() || isNanOrInfinity(value))) {
+                output.add(MISSING);
                 missingValues++;
             } else {
-                output << "," << value;
+                output.add(value);
             }
         }
-        output << "\n";
-
+        output.add('\n');
         rowsWritten++;
         rowsPerLabel[found->second]++;
+    };
+
+    // ---- Read the file block by block and hand over each complete line ----
+    vector<char> block;
+    size_t leftover = 0;              // start of a line that continues in the next block
+    while (true) {
+        block.resize(leftover + BLOCK_SIZE);
+        size_t got = fread(block.data() + leftover, 1, BLOCK_SIZE, input);
+        size_t filled = leftover + got;
+
+        size_t lineStart = 0;
+        while (true) {
+            const void* newline = memchr(block.data() + lineStart, '\n', filled - lineStart);
+            if (!newline)
+                break;
+            size_t lineEnd = size_t(static_cast<const char*>(newline) - block.data());
+            handleLine(string_view(block.data() + lineStart, lineEnd - lineStart));
+            lineStart = lineEnd + 1;
+        }
+
+        leftover = filled - lineStart;          // a line cut off at the end of this block
+        memmove(block.data(), block.data() + lineStart, leftover);
+        if (got == 0) {                          // end of the file
+            if (leftover > 0)
+                handleLine(string_view(block.data(), leftover));   // last line had no "\n"
+            break;
+        }
     }
+    fclose(input);
+
+    if (!haveHeader) {
+        cout << "  Error: the file is empty" << endl;
+        return false;
+    }
+    if (!ok) {
+        if (output.file)
+            fclose(output.file);
+        return false;
+    }
+    output.writeOut();   // whatever is left
+    fclose(output.file);
 
     // ---- Step 4: say what happened ----
     cout << "  Rows written:                     " << rowsWritten << "  ->  " << outputPath << endl;
@@ -233,7 +354,10 @@ bool cleanFile(const string& inputPath, const string& outputPath)
         cout << "  (first one: \"" << firstUnknownLabel << "\")";
     cout << endl;
     cout << "  Rows per label:" << endl;
-    for (const auto& [number, count] : rowsPerLabel) {
+    for (int number = 0; number < 16; number++) {
+        long long count = rowsPerLabel[number];
+        if (count == 0)
+            continue;
         for (const auto& [name, n] : LABEL_NUMBERS)
             if (n == number)
                 cout << "    " << number << "  " << name << ": " << count << endl;
