@@ -1,6 +1,7 @@
 #include "gui/DemoData.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -235,9 +236,21 @@ GraphData buildGraph(const std::vector<FlowRecord>& flows, const std::vector<Pre
         e.flowIds.push_back(f.id);
     }
 
-    // Sorted IPs give a stable circular layout.
-    std::sort(graph.nodes.begin(), graph.nodes.end(),
-              [](const NodeData& a, const NodeData& b) { return a.ipAddress < b.ipAddress; });
+    // Sorted IPs give a stable circular layout. Compare number by number so that
+    // 192.168.10.5 comes before 192.168.10.12 (plain text order would put .12 first).
+    auto octets = [](const std::string& ip) {
+        std::array<int, 4> o{};
+        std::size_t part = 0;
+        for (char c : ip) {
+            if (c == '.') { if (++part == 4) break; }
+            else if (c >= '0' && c <= '9') o[part] = o[part] * 10 + (c - '0');
+        }
+        return o;
+    };
+    std::sort(graph.nodes.begin(), graph.nodes.end(), [&](const NodeData& a, const NodeData& b) {
+        const auto x = octets(a.ipAddress), y = octets(b.ipAddress);
+        return x != y ? x < y : a.ipAddress < b.ipAddress;
+    });
     return graph;
 }
 

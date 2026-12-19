@@ -298,6 +298,17 @@ void MainWindow::setData(std::vector<FlowRecord> flows, std::vector<Prediction> 
     m_model = std::move(model);
     m_filter = FlowFilter();
 
+    // The views look flows and predictions up by id, so id must equal the position in the vector.
+    // A CSV reader that skips bad rows could break that; renumber instead of reading out of range.
+    if (m_predictions.size() != m_flows.size())
+        qWarning("setData: %zu flows but %zu predictions", m_flows.size(), m_predictions.size());
+    for (std::size_t i = 0; i < m_flows.size(); ++i) {
+        if (m_flows[i].id != i)
+            m_flows[i].id = i;
+        if (i < m_predictions.size())
+            m_predictions[i].flowId = i;
+    }
+
     // Protocol menu: every protocol in the data, most flows first.
     std::map<int, int> protoCount;
     for (const FlowRecord& f : m_flows)
@@ -378,6 +389,12 @@ void MainWindow::showOverview()
     for (int c = 0; c < attack::kClassCount; ++c)
         if (conf.support(c) > 0)
             recall << QString("%1 %2").arg(shortClassName(c), pct(conf.recall(c)));
+    QString classNames;   // two names per line so the text fits the panel
+    for (int c = 0; c < attack::kClassCount; ++c) {
+        if (c > 0)
+            classNames += (c % 2 == 0) ? ",\n" : ", ";
+        classNames += shortClassName(c);
+    }
     QStringList top;
     for (std::size_t i = 0; i < m_model.featureImportance.size() && i < 3; ++i)
         top << QString("%1 (%2)").arg(QString::fromStdString(m_model.featureImportance[i].first),
@@ -386,13 +403,13 @@ void MainWindow::showOverview()
     DetailsPanel::Rows rows = {
         {"Classifier", QString::fromStdString(m_model.name)},
         {"Output", "One probability per class;\nthe highest one wins"},
-        {"Classes", "BENIGN, Hulk, GoldenEye,\nslowloris, Slowhttptest,\nHeartbleed"},
+        {"Classes", classNames},
         {"Trees", QString("%1 rounds × %2 classes\n= %3 trees, depth %4")
                       .arg(m_model.rounds).arg(m_model.classCount).arg(m_model.treeCount()).arg(m_model.maxDepth)},
         {"Learning rate", QString::number(m_model.learningRate, 'g', 3)},
-        {"Accuracy", conf.total ? pct(conf.accuracy()) : "–"},
-        {"Macro F1", conf.total ? QString::number(conf.macroF1(), 'f', 3) : "–"},
-        {"Recall by class", recall.isEmpty() ? "–" : recall.join("\n")},
+        {m_filter.isActive() ? "Accuracy (shown flows)" : "Accuracy", conf.total ? pct(conf.accuracy()) : "–"},
+        {m_filter.isActive() ? "Macro F1 (shown flows)" : "Macro F1", conf.total ? QString::number(conf.macroF1(), 'f', 3) : "–"},
+        {m_filter.isActive() ? "Recall (shown flows)" : "Recall by class", recall.isEmpty() ? "–" : recall.join("\n")},
         {"False alarms", QString::number(conf.falseAlarms())},
         {"Missed attacks", QString::number(conf.missedAttacks())},
         {"Wrong attack type", QString::number(conf.wrongAttackType())},
