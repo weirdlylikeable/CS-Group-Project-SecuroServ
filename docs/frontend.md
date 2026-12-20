@@ -47,14 +47,19 @@ the source and fails the check if it finds one. Tests generate their passwords a
 
 ### Command-line tools
 
-`cmake -S . -B build -DSECUROSERV_BUILD_ML_TOOLS=ON` also builds `csv_check` (the Day 1 CSV
-consistency check in `src/Day1Folder/main.cpp`; run `csv_check path/to/file.csv`, default `data/monday.csv`) and the ML tools in `ml/`
-(`ml_train` needs XGBoost).
+`cmake -S . -B build -DSECUROSERV_BUILD_ML_TOOLS=ON` also builds the data tools and the ML tools:
+
+| Program | Source | Run it as |
+|---|---|---|
+| `csv_check` | `src/Day1Folder/main.cpp` | `csv_check file.csv`: checks every row has as many values as the header |
+| `datatype` | `src/Day2Folder/datatype.cpp` | `datatype file.csv`: counts integers, decimals, text, empty, NaN, Infinity per column |
+| `clean_data` | `src/Day3Folder/CleanData.cpp` | `clean_data in.csv out.csv`: makes a train.csv-style file |
+| `ml_train` | `ml/model_loader.cpp` | needs XGBoost, and `train.csv` + `VALIDATE.csv` in the current folder |
 
 ### Run the tests
 
 ```bash
-ctest --test-dir build --output-on-failure    # runs tests/auth/test_auth.cpp
+ctest --test-dir build --output-on-failure    # runs test_auth, test_flowfilter and test_metrics
 ```
 
 ### Extra options
@@ -70,6 +75,17 @@ ctest --test-dir build --output-on-failure    # runs tests/auth/test_auth.cpp
 | `--size WxH` | Window size, e.g. `1360x1560` to capture the whole dashboard |
 | `--screenshot file.png` | Saves a picture of the main window and quits (skips sign-in) |
 | `--login-screenshot file.png [--create]` | Saves a picture of the sign-in (or create-account) window and quits |
+
+## Presenting the project
+
+1. Build once in **Release** (Qt Creator: choose Release in the bottom-left kit selector; command line:
+   `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release` then `cmake --build build`).
+2. Run **`SecuroServ.exe`** from the build folder (the program made from `src/main.cpp`). Run
+   `windeployqt SecuroServ.exe` once if it has to start outside Qt Creator.
+3. Sign in, or use **Create an account** with a `@giki.edu.pk` address before the talk.
+4. Show the **Dashboard** (click a bar to filter), then **Network explorer** (click a red connection).
+5. For the website, open **`web/login.html`** in Chrome or Edge (internet needed for the 3D scene and
+   fonts). "Skip sign-in" shows only the landing page.
 
 ## What is on screen
 
