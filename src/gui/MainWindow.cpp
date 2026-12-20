@@ -7,12 +7,17 @@
 #include "gui/HeaderBar.h"
 #include "gui/NetworkGraph.h"
 
+#include "gui/ModelFile.h"
+#include "common/BatchPredictor.h"
+#include "common/FlowCsv.h"
 #include "common/Metrics.h"
 
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QElapsedTimer>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
@@ -21,6 +26,7 @@
 #include <QLocale>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QProgressDialog>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSplitter>
@@ -37,7 +43,7 @@
 namespace {
 QString pct(double x) { return QString::number(x * 100.0, 'f', 1) + "%"; }
 
-// "DoS Hulk (30)\nBENIGN (2)" — one per line, most common first, at most 4 lines
+// "DoS Hulk (30)\nBENIGN (2)" (labels as written in the file) — one per line, most common first, at most 4 lines
 QString countSummary(const std::map<QString, int>& counts)
 {
     std::vector<std::pair<QString, int>> v(counts.begin(), counts.end());
@@ -53,7 +59,7 @@ QString countSummary(const std::map<QString, int>& counts)
 QString name(int cls) { return QString::fromStdString(attack::className(cls)); }
 
 const char* kRedMeaning =
-    "Red means the model predicted an attack class (for example DoS Hulk) for at least one flow here. "
+    "Red means the model predicted an attack class (for example DoS_DDoS) for at least one flow here. "
     "It is not confirmation that the connection or host is malicious.";
 }
 
@@ -280,23 +286,71 @@ void MainWindow::loadDemoData()
 
 void MainWindow::openCsv()
 {
-    const QString path = QFileDialog::getOpenFileName(this, "Open network-flow CSV", QString(),
+    const QString path = QFileDialog::getOpenFileName(this, "Open a CIC-IDS2017 flow CSV", QString(),
                                                       "CSV files (*.csv);;All files (*)");
-    if (path.isEmpty())
-        return;
+    if (!path.isEmpty())
+        openCsvFile(path);
+}
 
-    // INTEGRATION POINT — when the data and ML modules are ready:
-    //   auto flows = loadFlows(path.toStdString());               // CSV reader
-    //   auto predictions = predictFlows(m_trainedModel, flows);   // XGBoost model in ml/: one
-    //                                                             //   probability per class per flow
-    //   m_demo = false;
-    //   setData(std::move(flows), std::move(predictions), describeModel(m_trainedModel),
-    //           QFileInfo(path).fileName());
-    QMessageBox::information(this, "CSV reader not connected yet",
-        QString("Selected: %1\n\nThe CSV reader is not connected to the interface yet, so the demo "
-                "data stays on screen.\n\nSee MainWindow::openCsv() for where to call loadFlows() "
-                "and predictFlows().")
-            .arg(QFileInfo(path).fileName()));
+bool MainWindow::openCsvFile(const QString& path)
+{
+    // 1. The trained model, built into the app from ml/model_100_rounds.json (see resources.qrc).
+    if (m_trainedModel.empty()) {
+        QString error;
+        if (!loadModelFile(":/model.json", m_trainedModel, m_trainedInfo, error)) {
+            QMessageBox::warning(this, "Model not available", error);
+            return false;
+        }
+    }
+
+    // 2. Read the file; each flow is predicted on background threads while reading goes on.
+    QProgressDialog progress(QString("Reading %1 and running the model…").arg(QFileInfo(path).fileName()),
+                             "Cancel", 0, 100, this);
+    progress.setWindowModality(Qt::WindowModal);
+    progress.setMinimumDuration(300);
+    QElapsedTimer clock;
+    clock.start();
+    BatchPredictor predictor(m_trainedModel);
+    FlowCsvResult result = readFlowCsv(
+        QFile::encodeName(path).toStdString(), m_trainedModel.featureNames,
+        [&predictor](const float* features) { predictor.add(features); },
+        [&progress](double share) {
+            progress.setValue(int(share * 99));
+            QCoreApplication::processEvents();
+            return !progress.wasCanceled();
+        });
+    const std::vector<double> probabilities = predictor.finish();
+    progress.setValue(100);
+    if (!result.error.empty()) {
+        if (result.error != "Cancelled")
+            QMessageBox::warning(this, "Cannot use this file", QString::fromStdString(result.error));
+        return false;
+    }
+    if (result.flows.empty()) {
+        QMessageBox::warning(this, "No flows", "The file has a header but no flow rows the app could read.");
+        return false;
+    }
+
+    // 3. One Prediction per flow: the six probabilities, and the most likely class.
+    std::vector<Prediction> predictions(result.flows.size());
+    for (std::size_t i = 0; i < predictions.size(); ++i) {
+        predictions[i].flowId = i;
+        for (int c = 0; c < attack::kClassCount; ++c)
+            predictions[i].probabilities[std::size_t(c)] = probabilities[i * attack::kClassCount + std::size_t(c)];
+        predictions[i].pickClass();
+    }
+    const std::size_t flowCount = result.flows.size();
+    m_demo = false;
+    setData(std::move(result.flows), std::move(predictions), m_trainedInfo,
+            QString("%1 · %2 flows · predictions by the trained XGBoost model (ml/model_100_rounds.json)")
+                .arg(QFileInfo(path).fileName(), QLocale().toString(qulonglong(flowCount))));
+    statusBar()->showMessage(QString("Loaded %1 flows in %2 s%3")
+                                 .arg(QLocale().toString(qulonglong(flowCount)))
+                                 .arg(clock.elapsed() / 1000.0, 0, 'f', 1)
+                                 .arg(result.skippedRows ? QString(" · skipped %1 rows with missing values or the wrong "
+                                                                   "number of columns").arg(result.skippedRows)
+                                                         : QString()));
+    return true;
 }
 
 void MainWindow::setData(std::vector<FlowRecord> flows, std::vector<Prediction> predictions,
@@ -308,10 +362,16 @@ void MainWindow::setData(std::vector<FlowRecord> flows, std::vector<Prediction> 
     m_filter = FlowFilter();
     prepareFlows(m_flows);   // minute and label class, once
 
-    // The views look flows and predictions up by id, so id must equal the position in the vector.
-    // A CSV reader that skips bad rows could break that; renumber instead of reading out of range.
-    if (m_predictions.size() != m_flows.size())
-        qWarning("setData: %zu flows but %zu predictions", m_flows.size(), m_predictions.size());
+    // The views look flows and predictions up by id, so id must equal the position in the vector,
+    // and every flow needs a prediction. If the counts differ, keep only the flows that have one
+    // (instead of reading past the end of the predictions later).
+    if (m_predictions.size() != m_flows.size()) {
+        qWarning("setData: %zu flows but %zu predictions; keeping %zu", m_flows.size(), m_predictions.size(),
+                 std::min(m_flows.size(), m_predictions.size()));
+        const std::size_t keep = std::min(m_flows.size(), m_predictions.size());
+        m_flows.resize(keep);
+        m_predictions.resize(keep);
+    }
     for (std::size_t i = 0; i < m_flows.size(); ++i) {
         if (m_flows[i].id != i)
             m_flows[i].id = i;
@@ -427,9 +487,10 @@ void MainWindow::showOverview()
         {"Top features", top.isEmpty() ? "–" : top.join("\n")},
     };
     QString note = m_demo
-        ? "Demo predictions are simulated, not measured. Training settings are the real ones from "
-          "ml/model_loader.cpp. Click a node or edge to inspect it."
-        : "Scores compare predictions with the CSV's labels. Click a node or edge to inspect it.";
+        ? "Demo data: predictions are simulated. Open a CIC-IDS2017 CSV (File › Open) to see the trained "
+          "model's real predictions. Click a node or edge to inspect it."
+        : "Predictions come from the trained model (ml/model_100_rounds.json). Scores compare them with the "
+          "CSV's labels, grouped into the six classes. Click a node or edge to inspect it.";
     if (conf.unknownLabel)
         note += QString(" %1 flows have labels the model was not trained on and are left out of the scores.")
                     .arg(conf.unknownLabel);
@@ -543,8 +604,9 @@ void MainWindow::showAbout()
     QMessageBox::about(this, "About SecuroServ",
         "<b>SecuroServ</b> — network flow explorer (prototype)<br><br>"
         "Reads recorded network-flow CSV data, draws which IP endpoints talk to each other and over "
-        "which protocol, and shows which attack type a gradient-boosting model (XGBoost, six classes: "
-        "BENIGN, DoS Hulk, DoS GoldenEye, DoS slowloris, DoS Slowhttptest, Heartbleed) predicts for each flow.<br><br>"
+        "which protocol, and shows which attack type the team's trained gradient-boosting model (XGBoost, "
+        "six classes: BENIGN, DoS_DDoS, PortScan, BruteForce, WebAttack, Bot) predicts for each flow. "
+        "Open a CIC-IDS2017 CSV with File › Open; the model runs inside the app.<br><br>"
         "Educational prototype for a semester project. It is not a production intrusion-detection "
         "system, and a red connection is not proof that a host is compromised.<br><br>"
         "C++17 · Qt 6 Widgets · CMake");

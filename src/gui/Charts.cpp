@@ -12,11 +12,11 @@ QString shortClassName(int cls)
 {
     switch (cls) {
     case 0: return "Benign";
-    case 1: return "Hulk";
-    case 2: return "GoldenEye";
-    case 3: return "slowloris";
-    case 4: return "Slowhttptest";
-    case 5: return "Heartbleed";
+    case 1: return "DoS/DDoS";
+    case 2: return "PortScan";
+    case 3: return "BruteForce";
+    case 4: return "WebAttack";
+    case 5: return "Bot";
     default: return QString::fromStdString(attack::className(cls));
     }
 }

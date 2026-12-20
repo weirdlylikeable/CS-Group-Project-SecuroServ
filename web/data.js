@@ -3,8 +3,8 @@
    CIC-IDS2017: the same victim network, attacker addresses and attack schedule, but every
    flow here is generated. Predictions imitate a multi-class gradient-boosting model: for every
    flow it gives one probability per class and the highest one wins (XGBoost multi:softprob).
-   The simulated model knows every label in this sample; the team's trained model (ml/) currently
-   knows the six Wednesday classes listed in REAL_CLASSES.
+   The simulated model knows every label in this sample; the team's trained model (ml/) groups the
+   labels into the six classes listed in REAL_CLASSES.
    Each flow has:
      pred       true if the predicted class is an attack (kept for the older pages)
      predLabel  predicted class, e.g. 'DoS Hulk' or 'BENIGN'
@@ -76,7 +76,7 @@ window.SS = (function () {
 
   // Every class the simulated model can predict, and the six the team's trained model knows today
   var CLASSES = ['BENIGN'].concat([].concat.apply([], Object.keys(CATS).map(function (k) { return CATS[k].labels; })));
-  var REAL_CLASSES = ['BENIGN', 'DoS Hulk', 'DoS GoldenEye', 'DoS slowloris', 'DoS Slowhttptest', 'Heartbleed'];
+  var REAL_CLASSES = ['BENIGN', 'DoS_DDoS', 'PortScan', 'BruteForce', 'WebAttack', 'Bot'];
   // Look-alike attacks the model mixes up: [other label, share of caught flows given that label]
   var MIXUP = {
     'DoS slowloris': ['DoS Slowhttptest', 0.12], 'DoS Slowhttptest': ['DoS slowloris', 0.14],

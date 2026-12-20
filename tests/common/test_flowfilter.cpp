@@ -39,11 +39,21 @@ int main()
     // ---- Class list ------------------------------------------------------
     CHECK(attack::kClassCount == 6);
     CHECK(attack::className(0) == "BENIGN");
-    CHECK(attack::className(5) == "Heartbleed");
+    CHECK(attack::className(1) == "DoS_DDoS");
+    CHECK(attack::className(5) == "Bot");
     CHECK(attack::className(9) == "Class 9");
+    // Original CIC-IDS2017 labels are grouped into the model's six classes
+    CHECK(attack::classIndex("DoS_DDoS") == 1);
     CHECK(attack::classIndex("DoS Hulk") == 1);
-    CHECK(attack::classIndex("  dos slowhttptest ") == 4);
-    CHECK(attack::classIndex("PortScan") == -1);
+    CHECK(attack::classIndex("  dos slowhttptest ") == 1);
+    CHECK(attack::classIndex("Heartbleed") == 1);
+    CHECK(attack::classIndex("PortScan") == 2);
+    CHECK(attack::classIndex("SSH-Patator") == 3);
+    CHECK(attack::classIndex("Web Attack \x96 XSS") == 4);   // the dataset's odd dash
+    CHECK(attack::classIndex("Web Attack - Sql Injection") == 4);
+    CHECK(attack::classIndex("Bot") == 5);
+    CHECK(attack::classIndex("Infiltration") == -1);
+    CHECK(attack::classIndex("") == -1);
 
     // ---- Prediction ------------------------------------------------------
     Prediction p = predict(3);
@@ -88,7 +98,7 @@ int main()
     CHECK(!window.matches(hulk, predict(1)));
     CHECK(!window.withoutTime().hasTime());
 
-    FlowFilter cell;   // confusion-matrix cell: labelled Hulk, predicted GoldenEye
+    FlowFilter cell;   // confusion-matrix cell: labelled DoS (Hulk), predicted PortScan
     cell.actualClass = 1;
     cell.predictedClass = 2;
     CHECK(cell.matches(hulk, predict(2)));
@@ -103,7 +113,7 @@ int main()
     combo.protocol = 6;
     combo.fromMinute = 10 * 60 + 40;
     combo.toMinute = 11 * 60;
-    CHECK(combo.describe() == "Predicted: DoS Hulk \u00b7 TCP \u00b7 10:40\u201311:00");
+    CHECK(combo.describe() == "Predicted: DoS_DDoS \u00b7 TCP \u00b7 10:40\u201311:00");
 
     if (failures == 0)
         std::printf("All flow filter tests passed.\n");

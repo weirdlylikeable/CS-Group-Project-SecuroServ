@@ -2,5 +2,6 @@
 <RCC version="1.0">
     <qresource prefix="/">
         <file>styles/theme.qss</file>
+        <file alias="model.json">../ml/model_100_rounds.json</file>
     </qresource>
 </RCC>

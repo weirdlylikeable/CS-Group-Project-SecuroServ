@@ -17,16 +17,17 @@
 
 namespace demo {
 
-// About 560 flows on Wednesday 5 July 2017, 09:00-16:00, between 17 endpoints. Ordinary
-// TCP, UDP and ICMP traffic plus the five Wednesday attacks of CIC-IDS2017 at their
-// published times (slowloris, Slowhttptest, Hulk, GoldenEye, Heartbleed). Same output every run.
+// About 610 flows on Wednesday 5 July 2017, 09:00-16:00, between 17 endpoints. Ordinary
+// TCP, UDP and ICMP traffic, the five Wednesday attacks of CIC-IDS2017 at their published times
+// (slowloris, Slowhttptest, Hulk, GoldenEye, Heartbleed) and a few flows of the other classes
+// (port scan, SSH-Patator, web attack, bot). Same output every run.
 std::vector<FlowRecord> makeFlows();
 
 // Fake six-class model output (one probability per class, see AttackClasses.h) with
-// realistic mistakes: the two slow DoS attacks get mixed up, a few benign flows are flagged.
+// realistic mistakes: some attacks are missed, a few benign flows are flagged.
 std::vector<Prediction> makePredictions(const std::vector<FlowRecord>& flows);
 
-// The real training settings from ml/model_loader.cpp; feature importance is made up.
+// The trained model's settings (ml/MODEL_RESULTS.md); feature importance is made up.
 ModelInfo makeModelInfo();
 
 // Stand-in for the flow processor: unique IPs and undirected IP-pair edges, with

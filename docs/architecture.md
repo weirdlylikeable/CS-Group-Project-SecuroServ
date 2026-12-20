@@ -55,21 +55,20 @@ struct FlowRecord {
 
 Do not assume every dataset variant contains all these columns. Keep optional fields optional or define validity flags. Preserve the original label separately from model predictions.
 
-The model's classes are listed once, in `include/common/AttackClasses.h`. They are the six labels in
-`data/train.csv` (column `Label`, CIC-IDS2017 Wednesday capture):
+The model's classes are listed once, in `include/common/AttackClasses.h`, in the trained model's
+output order (`ml/MODEL_RESULTS.md`). The CIC-IDS2017 labels are grouped into them:
 
-| Number | Class |
-|---|---|
-| 0 | BENIGN |
-| 1 | DoS Hulk |
-| 2 | DoS GoldenEye |
-| 3 | DoS slowloris |
-| 4 | DoS Slowhttptest |
-| 5 | Heartbleed |
+| Number | Class | Original labels |
+|---|---|---|
+| 0 | BENIGN | BENIGN |
+| 1 | DoS_DDoS | DoS Hulk, DoS GoldenEye, DoS slowloris, DoS Slowhttptest, DDoS, Heartbleed |
+| 2 | PortScan | PortScan |
+| 3 | BruteForce | FTP-Patator, SSH-Patator |
+| 4 | WebAttack | Web Attack – Brute Force, XSS, Sql Injection |
+| 5 | Bot | Bot |
 
-This mapping was worked out from the data (rows per label match Wednesday's label counts, and the
-attack rows appear in the order of the published attack schedule). If the ML team re-encodes the
-labels or adds classes, change `AttackClasses.h` to match.
+Infiltration has no class; such flows are left out of the scores. If the ML team changes the classes,
+change `AttackClasses.h` to match.
 
 ```cpp
 struct Prediction {
@@ -166,7 +165,7 @@ A naïve `getline` plus split-on-comma parser may fail on quoted CSV fields. Eit
 - Trees split on raw values, so feature scaling is not needed (`FeatureScaler` is optional).
 - Any preprocessing that learns from data (e.g. a fill value for missing data) is fitted on training data only and reused for test and future records.
 - Implement gradient-boosted decision trees in C++ (see section 7).
-- Classes are imbalanced: compare against a majority-class baseline and watch recall on each attack class (especially Heartbleed, which has only 11 rows).
+- Classes are imbalanced: compare against a majority-class baseline and watch recall on each attack class (especially WebAttack and Bot, which have only a few hundred rows).
 - Use a simple, reproducible train/test procedure.
 
 Candidate initial features (verify exact headers and value quality):
@@ -224,18 +223,18 @@ SecuroServ/
 ├── src/
 │   ├── main.cpp
 │   ├── auth/
-│   ├── common/             # FlowFilter.cpp
-│   ├── gui/
-│   └── Day1Folder/main.cpp # Day 1 CSV consistency check (separate program: csv_check)
-├── ml/                     # XGBoost training and CSV tools (C++), data cleaning (Python), ml/README.md
-├── data/                   # train.csv.gz, VALIDATE.csv.gz
+│   ├── common/             # FlowFilter, FlowCsv (CSV reader), TreeModel + BatchPredictor (runs the model)
+│   ├── gui/                # Qt windows; ModelFile.cpp reads the model JSON
+│   └── Day1-3Folder/       # csv_check, datatype, CleanData (separate command-line programs)
+├── ml/                     # model_100_rounds.json (trained model), model_loader.cpp (ml_train),
+│                           # model_test.cpp, MODEL_RESULTS.md, README.md
+├── data/                   # train.csv.gz (Wednesday, cleaned by CleanData)
 ├── resources/              # Qt resources: styles/theme.qss
-├── tests/                  # auth/test_auth.cpp, common/test_flowfilter.cpp (ctest)
+├── tests/                  # test_auth, test_flowfilter, test_metrics, test_treemodel (ctest)
 ├── web/                    # project website
 └── docs/                   # architecture.md, frontend.md
 ```
 
-Add folders such as `src/data/` and `tests/data/` when the CSV reader and flow processor are written.
 
 ## 6. C++ concepts to learn in context
 
@@ -264,8 +263,9 @@ as a multi-class model (`objective = multi:softprob`, `tree_method = hist`). For
 probability per class; the predicted class is the one with the highest probability. Details, settings
 and the evaluation plan are in [`ml/README.md`](../ml/README.md).
 
-For the GUI this means `Prediction` will carry the predicted class and the per-class probabilities, and
-the class-to-name mapping must be saved with the model so the app can show names such as "DoS".
+The trained model (`ml/model_100_rounds.json`, 100 rounds, depth 5, 65 inputs) is built into the
+desktop app, which walks its trees itself (`TreeModel`), so the app needs no XGBoost library. Each
+`Prediction` carries the six probabilities and the most likely class.
 
 ## 8. Evaluation design
 

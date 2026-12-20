@@ -1,5 +1,12 @@
 # SecuroServ — Network Intrusion Classification
 
+> **Update 20 Dec 2026.** The trained model is `model_100_rounds.json` and its results are in
+> [`MODEL_RESULTS.md`](MODEL_RESULTS.md). `model_loader.cpp` is now the corrected training program
+> (argmax, real validation set, best round kept); the "implementation status" warnings below describe
+> the old version. The desktop app runs this model itself (no XGBoost needed) on CIC-IDS2017 CSVs:
+> the 65 inputs are `data/train.csv`'s feature columns without Source IP and Destination IP, which
+> gives 99.9% on the Wednesday data. Personal `/home/...` paths are gone; data paths are arguments.
+
 CS101 group project (GIKI, Semester 1). The ML component uses XGBoost through its C API to classify CIC-IDS2017 network-flow records into six classes.
 
 ## Model and data contract

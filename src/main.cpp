@@ -4,6 +4,7 @@
 // Start-up: sign-in window (LoginDialog) first, then the main window.
 //
 // Extra command-line options (handy for docs and CI):
+//   --csv <file.csv>          open a CIC-IDS2017 flow CSV on start (instead of the demo data)
 //   --skip-login              go straight to the main window (development only)
 //   --screenshot <file.png>   save a picture of the main window and quit (skips sign-in)
 //   --select-flagged          select the busiest flagged connection on start (Network explorer)
@@ -116,6 +117,9 @@ int main(int argc, char* argv[])
     if (!skipLogin && !signIn())
         return 0;   // closed the sign-in window
     window.show();
+    const int csvArg = args.indexOf("--csv");
+    if (csvArg >= 0 && csvArg + 1 < args.size())
+        window.openCsvFile(args.at(csvArg + 1));
 
     QObject::connect(&window, &MainWindow::signOutRequested, &window, [&] {
         window.hide();

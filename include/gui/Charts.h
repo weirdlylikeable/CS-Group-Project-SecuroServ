@@ -13,7 +13,7 @@
 #include <QWidget>
 #include <array>
 
-// Short class names for tight spaces ("Hulk" for "DoS Hulk") and one colour per class.
+// Short class names for tight spaces ("DoS/DDoS" for "DoS_DDoS") and one colour per class.
 QString shortClassName(int cls);
 QColor classColor(int cls);
 

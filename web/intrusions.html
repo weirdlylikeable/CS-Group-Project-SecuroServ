@@ -63,7 +63,7 @@
       <h2>Every attack label in the data</h2>
       <p class="sub">The model names a type for every flow. <b>Caught</b> means it predicted some attack; <b>right type</b> means it also named the dataset's label.</p>
       <div class="scroll"><table id="tbl"><thead><tr><th>Label</th><th>Type</th><th>When</th><th class="num">Flows</th><th class="num">Caught</th><th class="num">Right type</th><th class="num">Missed</th><th>Most common wrong answer</th></tr></thead><tbody></tbody></table></div>
-      <p class="note">The model is multi-class: one set of trees per class, and the class with the highest probability wins. In this sample it knows every label above. The team's trained model currently knows the six Wednesday classes (BENIGN, DoS Hulk, DoS GoldenEye, DoS slowloris, DoS Slowhttptest, Heartbleed); the other attacks need more training data before it can name them.</p>
+      <p class="note">The model is multi-class: one set of trees per class, and the class with the highest probability wins. In this sample it knows every label above. The team's trained model groups the labels into six classes: BENIGN, DoS_DDoS (all DoS, DDoS and Heartbleed), PortScan, BruteForce (FTP and SSH), WebAttack and Bot; it has no class for Infiltration. On its validation set it is 99.9% correct.</p>
     </div>
   </div>
 </section>

@@ -25,6 +25,7 @@
 #include "common/GraphData.h"
 #include "common/ModelInfo.h"
 #include "common/Prediction.h"
+#include "common/TreeModel.h"
 
 #include <QMainWindow>
 #include <map>
@@ -47,6 +48,9 @@ public:
     explicit MainWindow(QWidget* parent = nullptr);
 
     void loadDemoData();
+    // Read a CIC-IDS2017 flow CSV and show the trained model's predictions for it.
+    // Returns false (after telling the user why) if the file or the model can't be used.
+    bool openCsvFile(const QString& path);
     void selectFirstFlaggedEdge();   // used for screenshots and demos
     void setSignedInUser(const QString& name, const QString& email);
     void setFilter(const FlowFilter& filter);
@@ -97,4 +101,6 @@ private:
     ModelInfo m_model;
     FlowFilter m_filter;
     bool m_demo = true;
+    TreeModel m_trainedModel;   // ml/model_100_rounds.json, loaded the first time a CSV is opened
+    ModelInfo m_trainedInfo;
 };

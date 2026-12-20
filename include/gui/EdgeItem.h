@@ -4,9 +4,9 @@
 //   colour     red = the model predicted an attack class for at least one flow
 //              (not proof the connection is malicious); grey otherwise
 //   line style the protocol they talk over: TCP solid, UDP dashed, ICMP dotted, other dash-dot
-//   tag        on red edges: main attack type and how many flows ("Hulk 58/64");
+//   tag        on red edges: main attack type and how many flows ("DoS/DDoS 58/64");
 //              with protocol labels on, or while hovered or selected, also the protocol
-//              ("TCP · Hulk 58/64", or just "UDP" on grey edges)
+//              ("TCP · DoS/DDoS 58/64", or just "UDP" on grey edges)
 
 #include <QGraphicsItem>
 #include <QLineF>
@@ -20,7 +20,7 @@ public:
         qreal width = 2;
         int flows = 0;
         int flagged = 0;             // flows predicted as an attack class
-        QString attackName;          // most common predicted attack, short ("Hulk")
+        QString attackName;          // most common predicted attack, short ("DoS/DDoS")
         QString protocols;           // "TCP", or "TCP + UDP" when mixed
         int mainProtocol = 6;        // decides the line style
     };

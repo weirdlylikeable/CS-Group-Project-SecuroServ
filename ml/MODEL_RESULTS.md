@@ -52,8 +52,9 @@ Test confusion matrix (rows = actual, columns = predicted; class order shown bel
 ## Output files
 
 - `model.json` — selected best validation checkpoint.
-- `model_loader.cpp` — C++ XGBoost training/evaluation driver.
-- `model_loader_latest.cpp` — review copy of the current loader source.
+- `model_loader.cpp` — C++ XGBoost training/evaluation driver (built as `ml_train`; the former
+  review copy `model_loader_latest.cpp` became this file on 20 Dec 2026).
+- `model_100_rounds.json` — the saved model (the app has it built in).
 - `round_class_evaluations.json` — every round's train/validation loss, accuracy, F1, confusion matrix, per-class TP/TN/FP/FN, support, and class weights.
 - `test_predictions.json` — one prediction and six probabilities for each test flow; unlabeled actual classes are `null`.
 - `test_metrics.json` — test-file summary and metrics over labeled rows only.
@@ -64,7 +65,7 @@ Build/run from the project root with XGBoost C API installed:
 
 ```sh
 g++ -std=c++17 -O2 model_loader.cpp -o model_loader $(pkg-config --cflags --libs xgboost)
-./model_loader none 100 5 0.5 model.json
+./model_loader none 100 5 0.5 model.json Data/unified_train.csv Data/unified_val.csv
 g++ -std=c++17 -O2 model_test.cpp -o model_test $(pkg-config --cflags --libs xgboost)
 ./model_test model.json Data/test_features.csv Data/test_labels.csv
 ```

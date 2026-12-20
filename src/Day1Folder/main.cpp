@@ -96,6 +96,8 @@ int main(int argc, char *argv[]){
 	FILE *file = fopen(path.c_str(), "rb");
 	if(!file){
 		cerr << "Could not open the file: " << path << endl;
+		cerr << "Give the CSV's path, for example:  csv_check \"D:/data/Monday-WorkingHours.pcap_ISCX.csv\"" << endl;
+		cerr << "(use / or \\\\ between folders, and quotes if the path has spaces)" << endl;
 		return 1;
 	}
 

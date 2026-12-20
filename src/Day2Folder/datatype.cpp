@@ -198,6 +198,7 @@ int main(int argc, char *argv[]){
 	FILE *file = fopen(path.c_str(), "rb");
 	if(!file){
 		cout << "File didn't open: " << path << endl;
+		cout << "Give the CSV's path, for example:  datatype \"D:/data/Monday-WorkingHours.pcap_ISCX.csv\"" << endl;
 		return 1;
 	}
 

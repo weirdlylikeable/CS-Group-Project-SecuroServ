@@ -103,6 +103,16 @@ std::vector<FlowRecord> makeFlows()
         add(during(11, 10, 11, 23), attacker, webServer, 80, kTCP, "DoS GoldenEye", real(1e5, 9e6), pick(3, 9), pick(1, 6));
     for (int i = 0; i < 3; ++i)
         add(during(15, 12, 15, 32), attacker, appServer, 444, kTCP, "Heartbleed", real(1e8, 1.2e8), pick(2000, 4000), pick(2000, 4500));
+    // A few flows of the other classes the model knows (from other days of CIC-IDS2017), so every
+    // class shows up in the demo: a port scan, SSH password guessing, a web attack and a bot.
+    for (int i = 0; i < 24; ++i)
+        add(during(13, 55, 14, 5), attacker, appServer, pick(1, 1024), kTCP, "PortScan", real(30, 200), 1, 1);
+    for (int i = 0; i < 12; ++i)
+        add(during(14, 20, 14, 40), attacker, appServer, 22, kTCP, "SSH-Patator", real(2e6, 1e7), pick(15, 30), pick(20, 35));
+    for (int i = 0; i < 6; ++i)
+        add(during(14, 50, 15, 0), attacker, webServer, 80, kTCP, "Web Attack - XSS", real(5e6, 6e6), pick(3, 6), pick(1, 3));
+    for (int i = 0; i < 5; ++i)
+        add(during(12, 0, 16, 0), internal[1], attacker, 8080, kTCP, "Bot", real(1e4, 9e4), pick(3, 6), pick(2, 4));
 
     // In time order, then number and timestamp.
     std::sort(timed.begin(), timed.end(), [](auto& a, auto& b) { return a.first < b.first; });
@@ -126,14 +136,14 @@ std::vector<Prediction> makePredictions(const std::vector<FlowRecord>& flows)
     auto between = [&](double lo, double hi) { return lo + unit(rng) * (hi - lo); };
 
     // How often the simulated model predicts each class, by true class (rows add up to 1).
-    //                       BENIGN  Hulk   Golden slowl  Slowh  Heart
+    //                       BENIGN  DoS    Scan   Brute  Web    Bot
     const double confusion[attack::kClassCount][attack::kClassCount] = {
-        /* BENIGN       */ {0.990, 0.005, 0.002, 0.002, 0.001, 0.000},
-        /* Hulk         */ {0.020, 0.950, 0.030, 0.000, 0.000, 0.000},
-        /* GoldenEye    */ {0.040, 0.080, 0.880, 0.000, 0.000, 0.000},
-        /* slowloris    */ {0.060, 0.000, 0.000, 0.800, 0.140, 0.000},
-        /* Slowhttptest */ {0.070, 0.000, 0.000, 0.150, 0.780, 0.000},
-        /* Heartbleed   */ {0.000, 0.000, 0.000, 0.000, 0.000, 1.000},
+        /* BENIGN       */ {0.985, 0.008, 0.003, 0.001, 0.002, 0.001},
+        /* DoS_DDoS     */ {0.040, 0.950, 0.005, 0.000, 0.005, 0.000},
+        /* PortScan     */ {0.040, 0.000, 0.960, 0.000, 0.000, 0.000},
+        /* BruteForce   */ {0.000, 0.000, 0.000, 1.000, 0.000, 0.000},
+        /* WebAttack    */ {0.170, 0.000, 0.000, 0.000, 0.830, 0.000},
+        /* Bot          */ {0.200, 0.000, 0.000, 0.000, 0.000, 0.800},
     };
 
     std::vector<Prediction> predictions;
@@ -178,9 +188,9 @@ std::vector<Prediction> makePredictions(const std::vector<FlowRecord>& flows)
 ModelInfo makeModelInfo()
 {
     ModelInfo m;
-    m.rounds = 10;          // ml/model_loader.cpp: 10 calls to XGBoosterUpdateOneIter
-    m.maxDepth = 4;         // max_depth = 4
-    m.learningRate = 0.1;   // eta = 0.1
+    m.rounds = 100;         // the trained model (ml/MODEL_RESULTS.md): 100 rounds,
+    m.maxDepth = 5;         //   max_depth = 5,
+    m.learningRate = 0.1;   //   eta = 0.1
     m.classCount = attack::kClassCount;
     m.featureImportance = {{"Flow IAT Max", 0.24}, {"Bwd Packet Length Mean", 0.19}, {"Flow Duration", 0.16},
                            {"Fwd Packet Length Max", 0.12}, {"Flow Packets/s", 0.09}};

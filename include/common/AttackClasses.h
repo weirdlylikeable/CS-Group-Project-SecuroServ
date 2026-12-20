@@ -1,15 +1,18 @@
 #pragma once
-// AttackClasses: the six classes the XGBoost model in ml/ predicts (num_class = 6).
+// AttackClasses: the six classes the trained XGBoost model in ml/ predicts (num_class = 6).
 //
-// The numbers are the values of the "Label" column in data/train.csv, which comes from the
-// CIC-IDS2017 Wednesday capture (5 July 2017). Worked out on 17 Dec 2026 from the data itself:
-//   * rows per label (440,031 / 231,073 / 10,293 / 5,796 / 5,499 / 11) match Wednesday's labels
-//   * labels 1-4 all target the web server 192.168.10.50; label 5 targets 192.168.10.51
-//   * in file order the attack rows run 3, 4, 1, 2, then 5 in the afternoon, which is the
-//     published schedule: slowloris 9:47, Slowhttptest 10:14, Hulk 10:43, GoldenEye 11:10,
-//     Heartbleed 15:12
-// If the ML team re-encodes the labels or adds classes, change this list to match.
-
+// The order is the model's output order (ml/model_loader.cpp, CLASS_NAMES; ml/MODEL_RESULTS.md).
+// The model was trained on CIC-IDS2017 flows with the original labels grouped like this:
+//   BENIGN                                   -> 0 BENIGN
+//   DoS Hulk, GoldenEye, slowloris,
+//   Slowhttptest, DDoS, Heartbleed            -> 1 DoS_DDoS
+//   PortScan                                 -> 2 PortScan
+//   FTP-Patator, SSH-Patator                 -> 3 BruteForce
+//   Web Attack (Brute Force, XSS, SQL inj.)  -> 4 WebAttack
+//   Bot                                      -> 5 Bot
+//   Infiltration                             -> no class (left out of the scores)
+// Heartbleed (11 flows on Wednesday) is grouped with DoS_DDoS: the model predicts DoS_DDoS for most
+// of them. If the ML team changes the classes, change this file and kLabelGroups below.
 #include <array>
 #include <string>
 
@@ -19,13 +22,24 @@ constexpr int kClassCount = 6;
 constexpr int kBenign = 0;
 
 inline const std::array<std::string, kClassCount> kClassNames = {
-    "BENIGN",           // 0
-    "DoS Hulk",         // 1
-    "DoS GoldenEye",    // 2
-    "DoS slowloris",    // 3
-    "DoS Slowhttptest", // 4
-    "Heartbleed",       // 5
+    "BENIGN",      // 0
+    "DoS_DDoS",    // 1
+    "PortScan",    // 2
+    "BruteForce",  // 3
+    "WebAttack",   // 4
+    "Bot",         // 5
 };
+
+// Original CIC-IDS2017 labels and the class each belongs to. A label that starts with
+// "Web Attack" is class 4 whatever follows (the dataset writes the dash in an odd encoding).
+struct LabelGroup {
+    const char* label;
+    int cls;
+};
+inline const std::array<LabelGroup, 8> kLabelGroups = {{
+    {"DoS Hulk", 1}, {"DoS GoldenEye", 1}, {"DoS slowloris", 1}, {"DoS Slowhttptest", 1},
+    {"DDoS", 1}, {"Heartbleed", 1}, {"FTP-Patator", 3}, {"SSH-Patator", 3},
+}};
 
 // Name for a class number, or "Class N" if the number is out of range.
 inline std::string className(int cls)
@@ -35,8 +49,6 @@ inline std::string className(int cls)
     return "Class " + std::to_string(cls);
 }
 
-// Class number for a dataset label such as "DoS Hulk", or -1 if the model has no such class.
-// Ignores case and surrounding spaces ("  dos hulk " matches).
 inline int classIndex(const std::string& label)
 {
     // Compare letter by letter, skipping spaces and tabs and ignoring case (no copies made).
@@ -59,7 +71,20 @@ inline int classIndex(const std::string& label)
     for (int i = 0; i < kClassCount; ++i)
         if (same(label, kClassNames[i].c_str()))
             return i;
-    return -1;
+    for (const LabelGroup& g : kLabelGroups)
+        if (same(label, g.label))
+            return g.cls;
+    // "Web Attack - XSS", "Web Attack \x96 Brute Force", ...: compare the start only.
+    const char* web = "webattack";
+    std::size_t i = 0, k = 0;
+    while (i < label.size() && web[k] != '\0') {
+        const char c = lower(label[i++]);
+        if (c == ' ' || c == '\t')
+            continue;
+        if (c != web[k++])
+            return -1;
+    }
+    return web[k] == '\0' ? 4 : -1;
 }
 
 } // namespace attack

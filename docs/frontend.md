@@ -1,8 +1,8 @@
 # SecuroServ — Front end
 
 This covers the Qt Widgets desktop interface and the project webpage in `web/`.
-The data reader, flow processor and gradient-boosting classifier are not connected yet; the app
-runs on built-in demo data until they are.
+The app starts on built-in demo data. **File › Open flow CSV…** loads a real CIC-IDS2017 file and
+shows the team's trained XGBoost model's predictions for every flow (see "How real data gets in").
 
 ## Build and run
 
@@ -54,7 +54,8 @@ the source and fails the check if it finds one. Tests generate their passwords a
 | `csv_check` | `src/Day1Folder/main.cpp` | `csv_check file.csv`: checks every row has as many values as the header |
 | `datatype` | `src/Day2Folder/datatype.cpp` | `datatype file.csv`: counts integers, decimals, text, empty, NaN, Infinity per column |
 | `clean_data` | `src/Day3Folder/CleanData.cpp` | `clean_data in.csv out.csv`: makes a train.csv-style file |
-| `ml_train` | `ml/model_loader.cpp` | needs XGBoost, and `train.csv` + `VALIDATE.csv` in the current folder |
+| `ml_train` | `ml/model_loader.cpp` | trains the six-class model (needs XGBoost): `ml_train none 100 5 0.5 model.json train.csv val.csv` with headerless 65-feature CSVs; run it in `ml/` (it reads `round_class_eval_config.json`) |
+| `ml_test` | `ml/model_test.cpp` | runs a saved model on a headerless 65-feature CSV (needs XGBoost) |
 
 ### Run the tests
 
@@ -66,6 +67,7 @@ ctest --test-dir build --output-on-failure    # runs test_auth, test_flowfilter 
 
 | Option | What it does |
 |---|---|
+| `--csv <file.csv>` | Opens a CIC-IDS2017 flow CSV on start instead of the demo data |
 | `--skip-login` | Goes straight to the main window (development only) |
 | `--select-flagged` | Starts on the Network explorer with the busiest red connection selected |
 | `--network` | Starts on the Network explorer tab instead of the Dashboard |
@@ -83,8 +85,12 @@ ctest --test-dir build --output-on-failure    # runs test_auth, test_flowfilter 
 2. Run **`SecuroServ.exe`** from the build folder (the program made from `src/main.cpp`). Run
    `windeployqt SecuroServ.exe` once if it has to start outside Qt Creator.
 3. Sign in, or use **Create an account** with a `@giki.edu.pk` address before the talk.
-4. Show the **Dashboard** (click a bar to filter), then **Network explorer** (click a red connection).
-5. For the website, open **`web/login.html`** in Chrome or Edge (internet needed for the 3D scene and
+4. **File › Open flow CSV…** and pick a CIC-IDS2017 file, e.g. `Wednesday-workingHours.pcap_ISCX.csv`
+   (DoS attacks) or `Tuesday-WorkingHours.pcap_ISCX.csv` (FTP/SSH password attacks). Opening it before
+   the talk saves the few seconds of loading. Monday is all benign traffic.
+5. Show the **Dashboard** (accuracy against the file's labels; click a bar to filter), then the
+   **Network explorer** (click a red connection).
+6. For the website, open **`web/login.html`** in Chrome or Edge (internet needed for the 3D scene and
    fonts). "Skip sign-in" shows only the landing page.
 
 ## What is on screen
@@ -133,7 +139,7 @@ How accounts are kept:
 Visual rules from the brief are built in:
 
 - A red edge means the model predicted an attack class for one or more of its flows. The edge label
-  shows the main attack type and "x/n" (e.g. "Hulk 58/64"), and the panel repeats that red is not confirmation.
+  shows the main attack type and "x/n" (e.g. "DoS/DDoS 58/64"), and the panel repeats that red is not confirmation.
 - Line width = number of flows; node size = flows involving that endpoint; line style = protocol
   (TCP solid, UDP dashed, ICMP dotted, other dash-dot). Hover or click a connection to see its protocol,
   or tick "Protocol labels" to show it on every connection.
@@ -144,41 +150,41 @@ Visual rules from the brief are built in:
   details and table together. Clicking the same bar again removes that filter.
 - Direction is kept: the details panel shows flows A → B and B → A separately.
 
-## Connecting the real modules
+## How real data gets in
 
-All of it happens in `MainWindow::openCsv()` (`src/gui/MainWindow.cpp`). It has a commented
-block showing the three calls:
+**File › Open flow CSV…** (or `--csv file.csv` on the command line) calls `MainWindow::openCsvFile()`:
 
-```cpp
-auto flows       = loadFlows(path.toStdString());          // src/data/CsvReader.cpp
-auto predictions = predictFlows(model, flows);              // XGBoost model in ml/: one probability per class
-setData(std::move(flows), std::move(predictions), describeModel(model), QFileInfo(path).fileName());
-```
+1. The trained model is built into the app: `ml/model_100_rounds.json` is a Qt resource
+   (`resources/resources.qrc`), read once by `loadModelFile()` (`src/gui/ModelFile.cpp`) into a
+   `TreeModel` (`include/common/TreeModel.h`): 600 trees, 100 rounds × 6 classes, depth 5.
+2. `readFlowCsv()` (`src/common/FlowCsv.cpp`) reads a CIC-IDS2017 file from
+   `GeneratedLabelledFlows/TrafficLabelling` in 1 MB blocks. Columns are found by name; it needs
+   Source IP, Destination IP and the model's 65 input columns (`modelFeatureNames()`), and skips
+   blank rows and rows with the wrong number of values. NaN, Infinity and empty values are "missing".
+3. Each flow's 65 inputs go to a `BatchPredictor`, which runs the model on background threads while
+   the file is still being read. The app walks the trees itself, so it needs no XGBoost library.
+4. `setData()` shows the flows with their six probabilities; `prepareFlows()` groups the file's
+   original labels into the six classes (`attack::classIndex`, e.g. DoS Hulk → DoS_DDoS,
+   SSH-Patator → BruteForce; Infiltration has no class and is left out of the scores).
 
-Requirements for those functions, so the GUI can use their output unchanged:
+Checked on 20 Dec 2026 against XGBoost itself: on all 692,703 Wednesday flows the app picks the same
+class, and every probability is within 0.000001. On that file the model is 99.9% correct
+(the dashboard shows the same). Requirements that still hold for anything else feeding `setData`:
 
-- `FlowRecord::id` must equal the record's position in the vector (0, 1, 2 …).
-- `predictions[i]` must be the prediction for `flows[i]`: copy the six probabilities from
-  `XGBoosterPredictFromDMatrix` (shape N × 6) into `probabilities`, then call `pickClass()`.
-- The class order must match `include/common/AttackClasses.h` (0 BENIGN, 1 DoS Hulk, 2 DoS GoldenEye,
-  3 DoS slowloris, 4 DoS Slowhttptest, 5 Heartbleed).
-- `describeModel()` fills `ModelInfo` (rounds, depth, learning rate, feature importance).
-- `setData()` calls `prepareFlows()` once, which fills `FlowRecord::minute` and `FlowRecord::labelClass`
-  from the timestamp and label text; filters and charts use those numbers.
-- The graph is rebuilt from the ids of the filtered flows on every filter change (`MainWindow::applyFilter`,
-  using `demo::buildGraph(flows, predictions, ids)` for now); a real flow processor must fill
-  `protocolFlows` and `classFlows` too. The graph draws at most the 60 busiest endpoints
-  (`NetworkGraph::kMaxNodes`) and says how many it left out; details and table cover every flow.
+- `FlowRecord::id` must equal the record's position in the vector (0, 1, 2 …) and `predictions[i]`
+  must belong to `flows[i]`; if the counts differ, `setData` keeps only the flows with a prediction.
+- The class order must match `include/common/AttackClasses.h` (0 BENIGN, 1 DoS_DDoS, 2 PortScan,
+  3 BruteForce, 4 WebAttack, 5 Bot) — the model's output order.
+- The graph draws at most the 60 busiest endpoints (`NetworkGraph::kMaxNodes`) and says how many it
+  left out; details and table cover every flow.
 
-Then add the new `.cpp` files to `GUI_SOURCES` in `CMakeLists.txt` and replace the
-model-overview numbers with `ModelEvaluator` results from the held-out test set.
+To use a newly trained model, replace `ml/model_100_rounds.json` (same 65 inputs and 6 classes) and
+rebuild.
 
-Tested with the full `data/train.csv` (692,703 flows, 9,015 endpoints): loading into the app takes
-about 0.27 s and a filter click 0.04–0.15 s, using about 340 MB (Release build). The CSV reader must
-call `prepareFlows()` once (as `setData` does): it fills each flow's minute, label class and endpoint
-numbers, which the filters, graph and dashboard use instead of re-reading text. Reading a CSV that size
-takes about a second, so the CSV reader can run on the main thread at first; move it to a background
-thread if larger files are used.
+Speed (Release build, 2-core test machine): opening the full Wednesday file (692,703 flows, 296 MB)
+takes about 5 s including the model, and uses about 370 MB; more processor cores make the model part
+faster. A filter click then takes 0.04–0.15 s. `prepareFlows()` fills each flow's minute, label class
+and endpoint numbers once, so filters, graph and dashboard don't re-read text.
 
 ## Project webpage (`web/`)
 
