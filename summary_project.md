@@ -21,17 +21,18 @@ xz -dk Data/unified_train.csv.xz
 
 ## Build and run
 
-Run these commands from the project root. `pkg-config xgboost` must work before compiling.
+The ML programs are in `ml/`; run these commands there. `pkg-config xgboost` must work before compiling.
+(CMake also builds them as `ml_train` and `ml_test` with `-DSECUROSERV_BUILD_ML_TOOLS=ON`.)
 
 ```sh
 g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic model_loader.cpp -o model_loader $(pkg-config --cflags --libs xgboost)
-./model_loader none 100 5 0.5 model.json
+./model_loader none 100 5 0.5 model.json Data/unified_train.csv Data/unified_val.csv
 
 g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic model_test.cpp -o model_test $(pkg-config --cflags --libs xgboost)
 ./model_test model.json Data/test_features.csv Data/test_labels.csv
 ```
 
-`model_loader` arguments are `weight_mode rounds max_depth alpha model_path`. Weight modes are `none`, `sqrt`, `balanced`, and `power`; `alpha` is used by `power`. Training defaults to 100 rounds, depth 5 and no class weighting. It saves the checkpoint with the lowest validation multi-class log-loss to `model.json`. The C++ backend writes result files instead of printing report data with `cout`.
+`model_loader` arguments are `weight_mode rounds max_depth alpha model_path [train.csv] [validation.csv]`. Weight modes are `none`, `sqrt`, `balanced`, and `power`; `alpha` is used by `power`. Training defaults to 100 rounds, depth 5 and no class weighting. It saves the checkpoint with the lowest validation multi-class log-loss to `model.json`. The C++ backend writes result files instead of printing report data with `cout`.
 
 ## Generated outputs
 
@@ -41,7 +42,7 @@ g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic model_test.cpp -o model_test $(pkg-c
 - `test_metrics.json` — confusion matrix and summary metrics for rows with known labels.
 - `test_predictions.csv` — spreadsheet-friendly predictions and probability columns.
 - `prediction_config.json` and `round_class_eval_config.json` — prediction settings used by the programs.
-- `model_loader_latest.cpp` — review copy of `model_loader.cpp`.
+- (The former review copy `model_loader_latest.cpp` is now `ml/model_loader.cpp` itself, 20 Dec 2026.)
 
 ## Results from the current 100-round run
 
