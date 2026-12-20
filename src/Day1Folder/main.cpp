@@ -3,10 +3,16 @@
 // same number of fields as the header. Prints a summary and the first 5 data rows.
 //
 // Usage:  csv_check [path/to/file.csv]      (default: data/monday.csv)
+//
+// Speed: the file is read in 256 KB blocks, and for most rows we only count the commas
+// (outside quotes) instead of copying every field. Only the header and the 5 preview rows
+// are split into fields.
 
-#include <fstream>
+#include <cstdio>
+#include <cstring>
 #include <iostream>
 #include <string>
+#include <string_view>
 #include <vector>
 using namespace std;
 
@@ -49,23 +55,92 @@ vector<string> splitCsvLine(const string &line){
 	return fields;
 }
 
+// Number of fields in a line, counting the same way as splitCsvLine (commas inside
+// double quotes don't count) but without copying anything.
+size_t countFields(string_view line){
+	if(line.find('"') == string_view::npos){   // no quotes (almost every row): just count commas
+		size_t commas = 0;
+		for(char c : line){
+			commas += (c == ',');
+		}
+		return commas + 1;
+	}
+	size_t fields = 1;
+	bool inQuotes = false;
+	for(char c : line){
+		if(c == '"'){
+			inQuotes = !inQuotes;   // "" inside quotes flips twice: no change, as in splitCsvLine
+		}else if(c == ',' && !inQuotes){
+			fields++;
+		}
+	}
+	return fields;
+}
+
+// True if the line has only spaces, tabs and line-break characters.
+bool isBlankLine(string_view line){
+	for(char c : line){
+		if(c != ' ' && c != '\t' && c != '\r' && c != '\n'){
+			return false;
+		}
+	}
+	return true;
+}
+
 int main(int argc, char *argv[]){
 	string path = "data/monday.csv";
 	if(argc > 1){
 		path = argv[1];
 	}
 
-	ifstream file(path);
-	if(!file.is_open()){
+	FILE *file = fopen(path.c_str(), "rb");
+	if(!file){
 		cerr << "Could not open the file: " << path << endl;
 		return 1;
 	}
 
-	string line;
-	if(!getline(file, line)){
+	// Read the file in big blocks; "leftover" is a line cut off at the end of a block.
+	const size_t BLOCK_SIZE = 256 * 1024;
+	vector<char> block;
+	size_t leftover = 0, lineStart = 0, filled = 0;
+	bool endOfFile = false;
+	// Gives the next line (without its '\n') in "line"; false when the file is finished.
+	auto nextLine = [&](string_view &line) -> bool {
+		while(true){
+			const void *newline = memchr(block.data() + lineStart, '\n', filled - lineStart);
+			if(newline){
+				size_t lineEnd = size_t(static_cast<const char *>(newline) - block.data());
+				line = string_view(block.data() + lineStart, lineEnd - lineStart);
+				lineStart = lineEnd + 1;
+				return true;
+			}
+			if(endOfFile){
+				if(lineStart < filled){   // last line without a '\n'
+					line = string_view(block.data() + lineStart, filled - lineStart);
+					lineStart = filled;
+					return true;
+				}
+				return false;
+			}
+			leftover = filled - lineStart;          // move the cut-off line to the front
+			if(leftover > 0){
+				memmove(block.data(), block.data() + lineStart, leftover);
+			}
+			block.resize(leftover + BLOCK_SIZE);
+			size_t got = fread(block.data() + leftover, 1, BLOCK_SIZE, file);
+			filled = leftover + got;
+			lineStart = 0;
+			endOfFile = (got == 0);
+		}
+	};
+
+	string_view firstLine;
+	if(!nextLine(firstLine)){
 		cerr << "The file is empty: " << path << endl;
+		fclose(file);
 		return 1;
 	}
+	string line(firstLine);
 
 	// Some programs save CSV files with a UTF-8 marker (BOM) before the first header.
 	if(line.size() >= 3 && line.compare(0, 3, "\xEF\xBB\xBF") == 0){
@@ -95,17 +170,18 @@ int main(int argc, char *argv[]){
 	int line_number = 1;     // line in the file (the header is line 1)
 	vector<vector<string>> first_rows;
 
-	while(getline(file, line)){
+	string_view row;
+	while(nextLine(row)){
 		line_number++;
-		if(trim(line).empty()){
+		if(isBlankLine(row)){
 			empty_rows++;
 			continue;
 		}
 		record_number++;
 
-		vector<string> row = splitCsvLine(line);   // fields of THIS line
+		size_t fields = countFields(row);   // fields of THIS line
 
-		if(row.size() == expected_column){
+		if(fields == expected_column){
 			valid_rows++;
 		}else{
 			invalid_rows++;
@@ -113,15 +189,15 @@ int main(int argc, char *argv[]){
 				cout << "Invalid record number : " << record_number
 				     << " (line " << line_number << ")" << endl;
 				cout << "Expected fields : " << expected_column << endl;
-				cout << "Actual fields   : " << row.size() << endl;
+				cout << "Actual fields   : " << fields << endl;
 			}
 		}
 
 		if(static_cast<int>(first_rows.size()) < preview_rows){
-			first_rows.push_back(row);
+			first_rows.push_back(splitCsvLine(string(row)));
 		}
 	}
-	file.close();
+	fclose(file);
 
 	if(invalid_rows > max_listed){
 		cout << "(" << invalid_rows - max_listed << " more invalid records not listed)" << endl;

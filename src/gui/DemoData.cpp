@@ -191,22 +191,25 @@ ModelInfo makeModelInfo()
 GraphData buildGraph(const std::vector<FlowRecord>& flows, const std::vector<Prediction>& predictions,
                      const std::vector<std::size_t>& ids)
 {
-    // Give each IP a number once, then key edges by the two numbers (much faster than string pairs).
+    // Each flow already has endpoint numbers (prepareFlows); key edges by the two numbers.
     GraphData graph;
-    std::unordered_map<std::string, std::uint32_t> nodeIndex;
+    std::vector<std::int64_t> nodeIndex;   // endpoint number -> position in graph.nodes, -1 = not yet
     std::unordered_map<std::uint64_t, std::size_t> edgeIndex;
-    auto nodeFor = [&](const std::string& ip) -> std::uint32_t {
-        auto [it, added] = nodeIndex.try_emplace(ip, std::uint32_t(graph.nodes.size()));
-        if (added)
+    auto nodeFor = [&](std::uint32_t endpoint, const std::string& ip) -> std::uint32_t {
+        if (endpoint >= nodeIndex.size())
+            nodeIndex.resize(std::size_t(endpoint) + 1, -1);
+        if (nodeIndex[endpoint] < 0) {
+            nodeIndex[endpoint] = std::int64_t(graph.nodes.size());
             graph.nodes.push_back(NodeData{ip, 0, 0});
-        return it->second;
+        }
+        return std::uint32_t(nodeIndex[endpoint]);
     };
 
     for (std::size_t id : ids) {
         const FlowRecord& f = flows[id];
         const Prediction& p = predictions[id];
         const bool flagged = p.isAttack();
-        const std::uint32_t s = nodeFor(f.sourceIP), d = nodeFor(f.destinationIP);
+        const std::uint32_t s = nodeFor(f.sourceNode, f.sourceIP), d = nodeFor(f.destinationNode, f.destinationIP);
         for (std::uint32_t n : {s, d}) {
             graph.nodes[n].flowCount++;
             if (flagged) graph.nodes[n].flaggedFlows++;
@@ -241,10 +244,20 @@ GraphData buildGraph(const std::vector<FlowRecord>& flows, const std::vector<Pre
         }
         return o;
     };
-    std::sort(graph.nodes.begin(), graph.nodes.end(), [&](const NodeData& a, const NodeData& b) {
-        const auto x = octets(a.ipAddress), y = octets(b.ipAddress);
-        return x != y ? x < y : a.ipAddress < b.ipAddress;
+    // Work out each address's four numbers once, then sort by them.
+    std::vector<std::pair<std::array<int, 4>, std::size_t>> order(graph.nodes.size());
+    for (std::size_t i = 0; i < order.size(); ++i)
+        order[i] = {octets(graph.nodes[i].ipAddress), i};
+    std::sort(order.begin(), order.end(), [&](const auto& a, const auto& b) {
+        if (a.first != b.first)
+            return a.first < b.first;
+        return graph.nodes[a.second].ipAddress < graph.nodes[b.second].ipAddress;
     });
+    std::vector<NodeData> sorted;
+    sorted.reserve(order.size());
+    for (const auto& entry : order)
+        sorted.push_back(std::move(graph.nodes[entry.second]));
+    graph.nodes = std::move(sorted);
     return graph;
 }
 

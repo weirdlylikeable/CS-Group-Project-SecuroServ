@@ -161,11 +161,26 @@ private:
         };
         const bool byText = m_sortColumn == ColSource || m_sortColumn == ColDest || m_sortColumn == ColLabel;
         const bool asc = m_sortOrder == Qt::AscendingOrder;
-        std::stable_sort(m_rows.begin(), m_rows.end(), [&](std::size_t a, std::size_t b) {
+        auto before = [&](std::size_t a, std::size_t b) {
             if (byText)
                 return asc ? text(a) < text(b) : text(b) < text(a);
             return asc ? key(a) < key(b) : key(b) < key(a);
-        });
+        };
+        // Rows usually arrive already in order (by ID, the default): then there is nothing to do.
+        if (std::is_sorted(m_rows.begin(), m_rows.end(), before))
+            return;
+        if (byText) {
+            std::stable_sort(m_rows.begin(), m_rows.end(), before);
+            return;
+        }
+        // Numbers: work out each row's key once, instead of twice per comparison.
+        std::vector<std::pair<double, std::size_t>> keyed(m_rows.size());
+        for (std::size_t i = 0; i < m_rows.size(); ++i)
+            keyed[i] = {asc ? key(m_rows[i]) : -key(m_rows[i]), m_rows[i]};
+        std::stable_sort(keyed.begin(), keyed.end(),
+                         [](const auto& a, const auto& b) { return a.first < b.first; });
+        for (std::size_t i = 0; i < m_rows.size(); ++i)
+            m_rows[i] = keyed[i].second;
     }
 
     const std::vector<FlowRecord>* m_flows = nullptr;
@@ -236,6 +251,7 @@ void FlowTable::setFlows(const std::vector<FlowRecord>& flows, const std::vector
     m_flows = &flows;
     m_predictions = &predictions;
     m_model->setSource(&flows, &predictions);
+    m_sizeColumns = true;   // new data: fit the column widths once
     std::vector<std::size_t> all(flows.size());
     for (std::size_t i = 0; i < all.size(); ++i)
         all[i] = i;
@@ -246,6 +262,7 @@ void FlowTable::setBaseIds(std::vector<std::size_t> flowIds, const QString& desc
 {
     m_baseIds = std::move(flowIds);
     m_baseDescription = description;
+    m_stale = true;
     clearScope();
 }
 
@@ -260,11 +277,14 @@ void FlowTable::setScope(const QString& description, const std::vector<std::size
 
 void FlowTable::clearScope()
 {
+    if (m_scoped)
+        m_stale = true;
     m_scopeIds.clear();
     m_scoped = false;
     m_scopeLabel->setText(m_baseDescription);
     m_showAll->setVisible(false);
-    rebuild();
+    if (m_stale)   // nothing changed since the last rebuild: keep the rows we have
+        rebuild();
 }
 
 void FlowTable::rebuild()
@@ -286,7 +306,11 @@ void FlowTable::rebuild()
     }
     const std::size_t shown = rows.size();
     m_model->setRows(std::move(rows));
-    m_view->resizeColumnsToContents();
+    m_stale = false;
+    if (m_sizeColumns) {   // measuring the text is slow, so only when new data arrives
+        m_view->resizeColumnsToContents();
+        m_sizeColumns = false;
+    }
     const QLocale locale;
     m_countLabel->setText(QString("%1 of %2 rows").arg(locale.toString(qulonglong(shown)), locale.toString(qulonglong(ids.size()))));
 }

@@ -39,16 +39,25 @@ inline std::string className(int cls)
 // Ignores case and surrounding spaces ("  dos hulk " matches).
 inline int classIndex(const std::string& label)
 {
-    auto norm = [](const std::string& s) {
-        std::string out;
-        for (char c : s)
-            if (c != ' ' && c != '\t')
-                out += char((c >= 'A' && c <= 'Z') ? c - 'A' + 'a' : c);
-        return out;
+    // Compare letter by letter, skipping spaces and tabs and ignoring case (no copies made).
+    auto lower = [](char c) { return (c >= 'A' && c <= 'Z') ? char(c - 'A' + 'a') : c; };
+    auto same = [&](const std::string& a, const char* b) {
+        std::size_t i = 0;
+        for (;;) {
+            while (i < a.size() && (a[i] == ' ' || a[i] == '\t'))
+                ++i;
+            while (*b == ' ' || *b == '\t')
+                ++b;
+            if (i == a.size() || *b == '\0')
+                return i == a.size() && *b == '\0';
+            if (lower(a[i]) != lower(*b))
+                return false;
+            ++i;
+            ++b;
+        }
     };
-    const std::string want = norm(label);
     for (int i = 0; i < kClassCount; ++i)
-        if (norm(kClassNames[i]) == want)
+        if (same(label, kClassNames[i].c_str()))
             return i;
     return -1;
 }

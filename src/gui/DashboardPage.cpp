@@ -159,7 +159,8 @@ void DashboardPage::refresh(const FlowFilter& filter)
     Confusion conf, matrix;                       // cards (full filter); matrix (all but the classes)
     double confidenceSum = 0;
     std::size_t shown = 0;
-    std::unordered_map<std::string, std::pair<std::size_t, std::size_t>> endpoints;   // ip -> (flows, attacks)
+    struct Endpoint { const std::string* ip = nullptr; std::size_t flows = 0, attacks = 0; };
+    std::vector<Endpoint> endpoints;                 // by endpoint number (FlowRecord::sourceNode)
     QVector<TimelineChart::Bucket> buckets(m_bucketCount);
     for (int b = 0; b < m_bucketCount; ++b)
         buckets[b].startMinute = m_firstMinute + b * m_bucketMinutes;
@@ -190,10 +191,13 @@ void DashboardPage::refresh(const FlowFilter& filter)
             conf.add(f.labelClass, p.predictedClass);
             confidenceSum += p.confidence();
             ++shown;
-            for (const std::string* ip : {&f.sourceIP, &f.destinationIP}) {
-                auto& e = endpoints[*ip];
-                e.first++;
-                if (p.isAttack()) e.second++;
+            for (auto [node, ip] : {std::pair{f.sourceNode, &f.sourceIP}, std::pair{f.destinationNode, &f.destinationIP}}) {
+                if (node >= endpoints.size())
+                    endpoints.resize(std::size_t(node) + 1);
+                Endpoint& e = endpoints[node];
+                e.ip = ip;
+                e.flows++;
+                if (p.isAttack()) e.attacks++;
             }
         }
     }
@@ -251,7 +255,10 @@ void DashboardPage::refresh(const FlowFilter& filter)
     m_protocols->setSelectedKey(filter.protocol != FlowFilter::kAny ? filter.protocol : BarChart::kNone);
 
     // ---- Busiest endpoints ---------------------------------------------------
-    std::vector<std::pair<std::string, std::pair<std::size_t, std::size_t>>> top(endpoints.begin(), endpoints.end());
+    std::vector<std::pair<std::string, std::pair<std::size_t, std::size_t>>> top;
+    for (const Endpoint& e : endpoints)
+        if (e.flows > 0)
+            top.push_back({*e.ip, {e.flows, e.attacks}});
     const std::size_t keep = std::min<std::size_t>(7, top.size());
     std::partial_sort(top.begin(), top.begin() + std::ptrdiff_t(keep), top.end(), [](auto& a, auto& b) {
         return a.second.first != b.second.first ? a.second.first > b.second.first : a.first < b.first;

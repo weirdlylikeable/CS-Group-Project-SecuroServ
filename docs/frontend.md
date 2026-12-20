@@ -158,7 +158,9 @@ Then add the new `.cpp` files to `GUI_SOURCES` in `CMakeLists.txt` and replace t
 model-overview numbers with `ModelEvaluator` results from the held-out test set.
 
 Tested with the full `data/train.csv` (692,703 flows, 9,015 endpoints): loading into the app takes
-about 0.6 s and a filter click 0.1–0.3 s, using about 325 MB (Release build). Reading a CSV that size
+about 0.27 s and a filter click 0.04–0.15 s, using about 340 MB (Release build). The CSV reader must
+call `prepareFlows()` once (as `setData` does): it fills each flow's minute, label class and endpoint
+numbers, which the filters, graph and dashboard use instead of re-reading text. Reading a CSV that size
 takes about a second, so the CSV reader can run on the main thread at first; move it to a background
 thread if larger files are used.
 

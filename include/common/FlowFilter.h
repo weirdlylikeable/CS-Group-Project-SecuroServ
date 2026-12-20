@@ -4,7 +4,7 @@
 // Plain C++ (no Qt) so it can be unit-tested.
 //
 // It reads FlowRecord::minute and FlowRecord::labelClass, so call prepareFlows() once
-// after loading the flows.
+// after loading the flows (the graph and dashboard also use the endpoint numbers it fills).
 
 #include "common/FlowRecord.h"
 #include "common/Prediction.h"
@@ -20,8 +20,9 @@ int minuteOfDay(const std::string& timestamp);
 // "09:47" for 587.
 std::string clockText(int minuteOfDay);
 
-// Fill FlowRecord::minute and FlowRecord::labelClass for every flow.
-void prepareFlows(std::vector<FlowRecord>& flows);
+// Fill FlowRecord::minute, labelClass, sourceNode and destinationNode for every flow.
+// Returns how many different endpoints (IP addresses) there are.
+std::size_t prepareFlows(std::vector<FlowRecord>& flows);
 
 struct FlowFilter {
     static constexpr int kAny = -1;

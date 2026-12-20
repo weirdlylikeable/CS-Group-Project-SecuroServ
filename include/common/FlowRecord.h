@@ -4,6 +4,7 @@
 // (CsvReader / DataValidator); the GUI only reads them.
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 
 struct FlowRecord {
@@ -27,6 +28,8 @@ struct FlowRecord {
     // charts don't re-read the text of every flow on every click.
     int minute = -1;                  // minutes since midnight from timestamp; -1 if none
     int labelClass = -1;              // model class of originalLabel; -1 if the model lacks it
+    std::uint32_t sourceNode = 0;     // endpoint numbers: equal IPs get equal numbers, so the
+    std::uint32_t destinationNode = 0;//   graph and dashboard count endpoints without comparing text
 };
 
 // Readable protocol name for tables, the graph and the details panel.

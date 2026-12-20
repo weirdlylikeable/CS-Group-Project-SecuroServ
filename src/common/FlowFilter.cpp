@@ -2,15 +2,27 @@
 
 #include <cctype>
 #include <cstdio>
-#include <sstream>
+#include <string_view>
+#include <unordered_map>
 #include <vector>
 
 int minuteOfDay(const std::string& timestamp)
 {
-    std::istringstream in(timestamp);
-    std::string token, timePart, ampm;
-    while (in >> token) {
-        if (timePart.empty() && token.find(':') != std::string::npos)
+    // Look at the words one by one (no copies): the first word with a ':' is the time,
+    // and an AM/PM word after it turns it into 24-hour time.
+    const std::string_view text(timestamp);
+    std::string_view timePart, ampm;
+    std::size_t pos = 0;
+    while (pos < text.size()) {
+        while (pos < text.size() && std::isspace(static_cast<unsigned char>(text[pos])))
+            ++pos;
+        const std::size_t start = pos;
+        while (pos < text.size() && !std::isspace(static_cast<unsigned char>(text[pos])))
+            ++pos;
+        const std::string_view token = text.substr(start, pos - start);
+        if (token.empty())
+            break;
+        if (timePart.empty() && token.find(':') != std::string_view::npos)
             timePart = token;
         else if (!timePart.empty() && (token == "AM" || token == "PM" || token == "am" || token == "pm"))
             ampm = token;
@@ -53,12 +65,19 @@ std::string clockText(int minute)
     return buf;
 }
 
-void prepareFlows(std::vector<FlowRecord>& flows)
+std::size_t prepareFlows(std::vector<FlowRecord>& flows)
 {
+    std::unordered_map<std::string, std::uint32_t> endpoint;   // IP -> its number
+    auto number = [&endpoint](const std::string& ip) {
+        return endpoint.try_emplace(ip, std::uint32_t(endpoint.size())).first->second;
+    };
     for (FlowRecord& f : flows) {
         f.minute = minuteOfDay(f.timestamp);
         f.labelClass = attack::classIndex(f.originalLabel);
+        f.sourceNode = number(f.sourceIP);
+        f.destinationNode = number(f.destinationIP);
     }
+    return endpoint.size();
 }
 
 bool FlowFilter::isActive() const

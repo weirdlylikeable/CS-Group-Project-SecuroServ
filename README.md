@@ -105,12 +105,9 @@ Visual convention:
 Do not build networking, ML and graphics as disconnected demonstrations and combine them at the end. Agree on shared data structures and function contracts early. Every module must be independently testable, and the integrated application must work end-to-end by approximately Day 18–21.
 
 See:
-- `ARCHITECTURE.md` — component responsibilities, structures and data flow.
-- `26_DAY_PLAN.md` — schedule, team ownership and fallback.
-- `LEARNING_RESOURCES.md` — courses, documentation, video search links and existing products to inspect.
-- `DECISIONS_AND_RISKS.md` — important caveats, especially dataset schema and ML validity.
-- `RECALLOS_COMPARISON.md` — the separate agentic-memory alternative; it is not part of NetCanvas.
-- `CLAUDE_REVIEW_PROMPT.md` — prompt for a critical external engineering review.
+- [`docs/architecture.md`](docs/architecture.md) — component responsibilities, structures and data flow.
+- [`docs/frontend.md`](docs/frontend.md) — the desktop app and website: what each screen does and how to build them.
+- [`ml/README.md`](ml/README.md) — the XGBoost model, its data and its current limits.
 
 ## 8. Initial success criteria
 

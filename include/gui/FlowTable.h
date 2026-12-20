@@ -48,4 +48,6 @@ private:
     QString m_baseDescription = "All flows";
     std::vector<std::size_t> m_scopeIds;
     bool m_scoped = false;
+    bool m_stale = true;         // the rows must be worked out again
+    bool m_sizeColumns = true;   // fit the column widths at the next rebuild
 };
