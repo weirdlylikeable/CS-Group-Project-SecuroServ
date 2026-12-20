@@ -1,0 +1,5 @@
+# System requirements for the C++ model programs (not pip packages)
+g++ (C++17 compiler)
+pkg-config
+libxgboost-dev (XGBoost C API headers and shared library; tested with 3.0.4)
+xz-utils (xz decompressor for .xz dataset files)
