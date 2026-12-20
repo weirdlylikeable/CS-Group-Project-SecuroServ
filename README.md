@@ -17,7 +17,7 @@
 
 ## 1. The idea in one paragraph
 
-SecuroServ reads precomputed network-flow CSV data, identifies unique IP endpoints, aggregates communication relationships between endpoints, and displays the resulting topology in an interactive desktop interface. A C++ machine-learning component classifies individual flows as **BENIGN** or **ATTACK** using labelled examples. The graph then highlights connections containing flows flagged by the classifier, while preserving access to the underlying individual records. NetCanvas is an educational investigation prototype, not a production intrusion-detection system and not proof that a host is compromised.
+SecuroServ reads precomputed network-flow CSV data, identifies unique IP endpoints, aggregates communication relationships between endpoints, and displays the resulting topology in an interactive desktop interface. A C++ machine-learning component classifies individual flows as **BENIGN** or one of five attack types (DoS Hulk, DoS GoldenEye, DoS slowloris, DoS Slowhttptest, Heartbleed) using labelled examples. The graph then highlights connections containing flows flagged by the classifier, while preserving access to the underlying individual records. SecuroServ is an educational investigation prototype, not a production intrusion-detection system and not proof that a host is compromised.
 
 ## 2. Why this project
 

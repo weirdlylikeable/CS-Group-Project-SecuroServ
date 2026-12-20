@@ -1,4 +1,4 @@
-# NetCanvas — Architecture and Implementation Notes
+# SecuroServ — Architecture and Implementation Notes
 
 ## 1. Overall pipeline
 
@@ -166,7 +166,7 @@ A naïve `getline` plus split-on-comma parser may fail on quoted CSV fields. Eit
 - Trees split on raw values, so feature scaling is not needed (`FeatureScaler` is optional).
 - Any preprocessing that learns from data (e.g. a fill value for missing data) is fitted on training data only and reused for test and future records.
 - Implement gradient-boosted decision trees in C++ (see section 7).
-- Classes are imbalanced: compare against a majority-class baseline and watch recall on the ATTACK class.
+- Classes are imbalanced: compare against a majority-class baseline and watch recall on each attack class (especially Heartbleed, which has only 11 rows).
 - Use a simple, reproducible train/test procedure.
 
 Candidate initial features (verify exact headers and value quality):
@@ -209,7 +209,7 @@ Add an interaction only after the static graph works. Clicking an edge should sh
 - Flow table with predicted label and original ground-truth label where used for evaluation.
 - Model metrics panel.
 
-For a 26-day prototype, keep the GUI simple and responsive. Avoid complicated asynchronous architecture unless loading time makes it necessary.
+For a short semester prototype, keep the GUI simple and responsive. Avoid complicated asynchronous architecture unless loading time makes it necessary.
 
 ## 5. Folder structure
 
