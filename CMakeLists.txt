@@ -29,6 +29,7 @@ add_library(securoserv_core STATIC
     src/common/FlowCsv.cpp      include/common/FlowCsv.h
     src/common/TreeModel.cpp    include/common/TreeModel.h
     src/common/BatchPredictor.cpp include/common/BatchPredictor.h
+    src/common/WebExport.cpp    include/common/WebExport.h
     include/common/AttackClasses.h
     include/common/FlowRecord.h
     include/common/Prediction.h
@@ -95,11 +96,17 @@ endforeach()
 # ml_train    ml/model_loader.cpp  trains the six-class model (needs XGBoost: Ubuntu libxgboost-dev,
 #             Windows vcpkg install xgboost). The desktop app itself does NOT need XGBoost.
 # ml_test     ml/model_test.cpp    runs a saved model on a headerless 65-feature CSV
-option(SECUROSERV_BUILD_ML_TOOLS "Build the command-line tools (CSV check and ml/)" OFF)
-if(SECUROSERV_BUILD_ML_TOOLS)
+# The Day 1-3 data tools need nothing but a C++ compiler, so they are built with the app by
+# default; the app's Tools menu runs them from the same build folder.
+option(SECUROSERV_BUILD_DATA_TOOLS "Build csv_check, datatype and clean_data (run from the app's Tools menu)" ON)
+if(SECUROSERV_BUILD_DATA_TOOLS)
     add_executable(csv_check src/Day1Folder/main.cpp)
     add_executable(datatype src/Day2Folder/datatype.cpp)
     add_executable(clean_data src/Day3Folder/CleanData.cpp)
+endif()
+
+option(SECUROSERV_BUILD_ML_TOOLS "Build ml_train and ml_test (need the XGBoost library)" OFF)
+if(SECUROSERV_BUILD_ML_TOOLS)
     # Look for the header and library directly (some packaged XGBoost CMake configs are broken).
     # If XGBoost is somewhere unusual, add -DCMAKE_PREFIX_PATH=<its install folder>.
     find_path(XGBOOST_INCLUDE_DIR xgboost/c_api.h)

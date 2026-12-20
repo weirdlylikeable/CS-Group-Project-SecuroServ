@@ -78,9 +78,10 @@ td.pred-a{color:var(--hot);font-weight:600}
 <footer class="foot" id="sitefoot"></footer>
 
 <script src="site.js"></script>
+<script src="real_data.js"></script>
 <script src="data.js"></script>
 <script>
-{
+page:{
 const S=window.SS,esc=S.esc,fmt=S.fmt;
 const TYPES=[
   {label:'FTP-Patator',name:'FTP password guessing',group:'Password brute force',
@@ -99,7 +100,14 @@ const TYPES=[
    signs:['A short burst of HTTP requests in about two minutes','Requests try database commands in form fields','Looks like ordinary web traffic by size and timing'],
    seen:'With so few examples and nothing unusual in sizes or timing, most attempts are predicted BENIGN, and the ones it catches are often called XSS. This is the model’s weakest attack in the sample.'}
 ];
-TYPES.forEach(t=>{t.fl=S.flows.filter(f=>f.label===t.label);t.c=t.fl.filter(f=>f.pred).length;t.n=t.fl.length});
+// With real results (real_data.js) the label is the model class (BruteForce, WebAttack); the file's own label is in f.orig.
+TYPES.forEach(t=>{t.fl=S.flows.filter(f=>(f.orig||f.label)===t.label);t.c=t.fl.filter(f=>f.pred).length;t.n=t.fl.length});
+if(S.real)for(let i=TYPES.length-1;i>=0;i--)if(!TYPES[i].n)TYPES.splice(i,1);
+if(!TYPES.length){
+  document.getElementById('finding').textContent=`${S.real.source} has no password brute-force or web-attack flows. Open Tuesday's file (FTP and SSH password guessing) or Thursday morning's (web attacks) in the desktop app and export again.`;
+  document.querySelectorAll('main .band:not(.intro), main .intro .panel').forEach(e=>e.remove());
+  break page;
+}
 let cur=0;
 
 // Comparison rows, grouped
@@ -109,7 +117,9 @@ cmp.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return
 
 const pw=TYPES.filter(t=>t.group==='Password brute force'),web=TYPES.filter(t=>t.group==='Web attacks');
 const rate=a=>a.reduce((s,t)=>s+t.c,0)/a.reduce((s,t)=>s+t.n,0);
-document.getElementById('finding').textContent=`The model caught ${S.pct(rate(pw))} of password-guessing attempts but only ${S.pct(rate(web))} of web attacks, because the harm in a web attack is inside the request, which flow data does not record.`;
+document.getElementById('finding').textContent=pw.length&&web.length
+  ?`The model caught ${S.pct(rate(pw))} of password-guessing attempts and ${S.pct(rate(web))} of web attacks${rate(web)<rate(pw)?', because the harm in a web attack is inside the request, which flow data does not record':''}.`
+  :`The model caught ${S.pct(rate(pw.length?pw:web))} of the ${pw.length?'password-guessing attempts':'web attacks'} in this file.`;
 
 const svg=document.getElementById('asvg');
 let bins=[],from=0;
@@ -142,7 +152,9 @@ function render(){
   document.getElementById('stats').innerHTML=[[fmt(t.n),'Attempts (flows)'],[String(peak),'Most in one minute'],[fmt(t.c),'Caught',true],[fmt(t.n-t.c),'Missed'],[fmt(right),'Named correctly']].map(([v,l,a])=>`<div class="stat${a?' alert':''}"><b>${v}</b><span>${l}</span></div>`).join('');
   document.getElementById('chartTitle').textContent=`Attempts per minute, ${d.name}`;
   document.getElementById('signs').innerHTML=t.signs.map(x=>`<li>${esc(x)}</li>`).join('');
-  document.getElementById('seen').textContent=t.seen;
+  document.getElementById('seen').textContent=S.real
+    ?`In ${S.real.source} the model flagged ${fmt(t.c)} of ${fmt(t.n)} of these flows as an attack (${S.pct(t.c/t.n)}), and ${fmt(right)} with the right class (${t.group==='Web attacks'?'WebAttack':'BruteForce'}).`
+    :t.seen;
   const missed=fl.filter(f=>!f.pred).slice(0,4),best=[...fl].filter(f=>f.pred).sort((a,b)=>b.conf-a.conf).slice(0,8-missed.length);
   document.querySelector('#flows tbody').innerHTML=[...missed,...best].sort((a,b)=>a.t-b.t).map(f=>`<tr><td style="white-space:nowrap">${S.clock(f.t)}</td><td>${esc(f.src)}:${f.sport}</td><td>${esc(f.dst)}:${f.dport}</td><td class="num">${fmt(f.fwd+f.bwd)}</td><td class="num">${f.dur>=1000?(f.dur/1000).toFixed(1)+' s':f.dur+' ms'}</td><td class="${f.pred?'pred-a':''}">${f.pred?esc(S.short(f.predLabel)):'BENIGN (missed)'}</td><td class="num">${S.pct(f.conf)}</td></tr>`).join('');
   draw();

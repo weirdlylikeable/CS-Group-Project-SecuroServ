@@ -14,3 +14,6 @@ data/*.csv
 /train.csv
 /VALIDATE.csv
 ml/*.csv
+
+# Written by the desktop app (File > Export results for the website)
+/web/real_data.js

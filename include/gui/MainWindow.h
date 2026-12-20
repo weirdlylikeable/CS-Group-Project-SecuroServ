@@ -62,12 +62,22 @@ signals:
 
 private slots:
     void openCsv();
+    void exportForWebsite();   // File > Export results for the website (writes web/real_data.js)
+    void openWebsite();        // Help > Open project website (web/login.html in the browser)
+    // Tools menu: run the backend command-line programs and show what they print.
+    void runCsvCheck();
+    void runDatatype();
+    void runCleanData();
+    void runTests();
     void showNodeDetails(int nodeIndex);
     void showEdgeDetails(int edgeIndex);
     void showOverview();
     void showAbout();
 
 private:
+    QString csvForTool();   // the opened CSV, or ask for one
+    // Runs the programs one after another in a window that shows their output.
+    void runPrograms(const QString& title, const QList<QStringList>& commands);
     void setData(std::vector<FlowRecord> flows, std::vector<Prediction> predictions,
                  ModelInfo model, const QString& sourceDescription);
     void applyFilter();
@@ -101,6 +111,8 @@ private:
     ModelInfo m_model;
     FlowFilter m_filter;
     bool m_demo = true;
+    QString m_csvPath;          // the CSV on screen (empty for the demo data)
+    QString m_sourceName;       // what the data is, for the website export
     TreeModel m_trainedModel;   // ml/model_100_rounds.json, loaded the first time a CSV is opened
     ModelInfo m_trainedInfo;
 };

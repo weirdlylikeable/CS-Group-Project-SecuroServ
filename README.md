@@ -2,7 +2,7 @@
 
 **Purpose:** A cross-platform C++ desktop prototype for exploring recorded network-flow data, visualizing communication relationships, and classifying individual flows with a machine-learning model.
 
-**Status:** Working prototype, handed in on 20 December 2026. The desktop app opens CIC-IDS2017 flow CSVs and shows the team's trained XGBoost model's predictions (six classes, run inside the app); the website presents the project. It is an educational prototype, not a production intrusion-detection system. Below is the original project brief, kept for reference.
+**Status:** Working prototype, handed in on 20 December 2026. The desktop app opens CIC-IDS2017 flow CSVs and shows the team's trained XGBoost model's predictions (six classes, run inside the app); the website presents the project and, after **File › Export results for the website**, shows the same predictions. The app's **Tools** menu runs the data-check programs and the tests. It is an educational prototype, not a production intrusion-detection system. Below is the original project brief, kept for reference.
 
 **Deadline:** 26 days from the team's agreed start date (met: 20 December 2026).
 

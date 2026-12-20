@@ -214,24 +214,25 @@ For a short semester prototype, keep the GUI simple and responsive. Avoid compli
 
 ```text
 SecuroServ/
-├── CMakeLists.txt          # app, tests, optional ML tools (SECUROSERV_BUILD_ML_TOOLS)
+├── CMakeLists.txt          # app, data tools, tests, optional ML tools (SECUROSERV_BUILD_ML_TOOLS)
 ├── include/
 │   ├── auth/               # sign-in rules and user store
 │   ├── common/             # AttackClasses.h, FlowRecord.h, Prediction.h, GraphData.h, ModelInfo.h,
-│   │                       # FlowFilter.h, Metrics.h (plain C++, no Qt)
+│   │                       # FlowFilter.h, Metrics.h, WebExport.h (plain C++, no Qt)
 │   └── gui/                # Qt widgets (HeaderBar, DashboardPage, Charts, NetworkGraph, ...)
 ├── src/
 │   ├── main.cpp
 │   ├── auth/
-│   ├── common/             # FlowFilter, FlowCsv (CSV reader), TreeModel + BatchPredictor (runs the model)
-│   ├── gui/                # Qt windows; ModelFile.cpp reads the model JSON
+│   ├── common/             # FlowFilter, FlowCsv (CSV reader), TreeModel + BatchPredictor (runs the model),
+│   │                       # WebExport (writes web/real_data.js for the website)
+│   ├── gui/                # Qt windows; ModelFile.cpp reads the model JSON; MainWindow's Tools menu runs Day1-3
 │   └── Day1-3Folder/       # csv_check, datatype, CleanData (separate command-line programs)
 ├── ml/                     # model_100_rounds.json (trained model), model_loader.cpp (ml_train),
 │                           # model_test.cpp, MODEL_RESULTS.md, README.md
 ├── data/                   # train.csv.gz (Wednesday, cleaned by CleanData)
 ├── resources/              # Qt resources: styles/theme.qss
 ├── tests/                  # test_auth, test_flowfilter, test_metrics, test_treemodel (ctest)
-├── web/                    # project website
+├── web/                    # project website; reads real_data.js when the app has exported one
 └── docs/                   # architecture.md, frontend.md
 ```
 

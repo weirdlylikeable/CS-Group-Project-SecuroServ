@@ -47,7 +47,9 @@ the source and fails the check if it finds one. Tests generate their passwords a
 
 ### Command-line tools
 
-`cmake -S . -B build -DSECUROSERV_BUILD_ML_TOOLS=ON` also builds the data tools and the ML tools:
+The data tools are built with the app by default (`SECUROSERV_BUILD_DATA_TOOLS`, ON), into the same
+folder as `SecuroServ.exe`, so the app's **Tools** menu can run them. `-DSECUROSERV_BUILD_ML_TOOLS=ON`
+also builds the two ML tools, which need the XGBoost library:
 
 | Program | Source | Run it as |
 |---|---|---|
@@ -60,7 +62,7 @@ the source and fails the check if it finds one. Tests generate their passwords a
 ### Run the tests
 
 ```bash
-ctest --test-dir build --output-on-failure    # runs test_auth, test_flowfilter and test_metrics
+ctest --test-dir build --output-on-failure    # runs test_auth, test_flowfilter, test_metrics and test_treemodel
 ```
 
 ### Extra options
@@ -90,8 +92,14 @@ ctest --test-dir build --output-on-failure    # runs test_auth, test_flowfilter 
    the talk saves the few seconds of loading. Monday is all benign traffic.
 5. Show the **Dashboard** (accuracy against the file's labels; click a bar to filter), then the
    **Network explorer** (click a red connection).
-6. For the website, open **`web/login.html`** in Chrome or Edge (internet needed for the 3D scene and
-   fonts). "Skip sign-in" shows only the landing page.
+6. **File › Export results for the website…** saves `web/real_data.js`; say yes to open the website, or
+   use **Help › Open project website**. The feature pages now show the opened file's flows and the
+   model's predictions, under a red "Real results" banner.
+7. **Tools** runs the backend programs on the opened CSV (row check, value types, CleanData) and the
+   tests, and shows their output in a window.
+
+The website can also be opened on its own: double-click **`web/login.html`** (Chrome or Edge; internet
+needed for the 3D scene and fonts). "Skip sign-in" shows only the landing page.
 
 ## What is on screen
 
@@ -104,7 +112,8 @@ ctest --test-dir build --output-on-failure    # runs test_auth, test_flowfilter 
 | **Network explorer tab**: graph (ring layout, zoom, pan, drag nodes, protocol menu and labels) | `NetworkGraph`, `NodeItem`, `EdgeItem` | `src/gui/NetworkGraph.cpp`, `NodeItem.cpp`, `EdgeItem.cpp` |
 | Details of the selection, or model scores when nothing is selected | `DetailsPanel` | `src/gui/DetailsPanel.cpp` |
 | Flow records with predicted class, confidence and P(attack) (QTableView + a small model that only holds flow ids) | `FlowTable`, `FlowTableModel` | `src/gui/FlowTable.cpp` |
-| Window, menus, tabs, filter and wiring | `MainWindow` | `src/gui/MainWindow.cpp` |
+| Window, menus, tabs, filter and wiring; Tools menu and website export | `MainWindow` | `src/gui/MainWindow.cpp` |
+| Writes `web/real_data.js` for the website (plain C++) | `writeWebData()` | `src/common/WebExport.cpp` |
 | Attack classes, filter, metrics (plain C++, unit-tested) | `attack::`, `FlowFilter`, `Confusion` | `include/common/`, `src/common/FlowFilter.cpp` |
 | Made-up data for now | `demo::` functions | `src/gui/DemoData.cpp` |
 | Colours and fonts | Qt Style Sheet | `resources/styles/theme.qss` |
@@ -186,6 +195,33 @@ takes about 5 s including the model, and uses about 370 MB; more processor cores
 faster. A filter click then takes 0.04–0.15 s. `prepareFlows()` fills each flow's minute, label class
 and endpoint numbers once, so filters, graph and dashboard don't re-read text.
 
+## One program: app, website and tools
+
+You only start `SecuroServ.exe`. Everything else is reached from its menus.
+
+| Menu | What it does | Code |
+|---|---|---|
+| **File › Export results for the website…** | Writes the opened file's flows and the model's predictions to `web/real_data.js` (at most 20,000 flows, spread evenly over each label so rare attacks are kept), then offers to open the website | `MainWindow::exportForWebsite()`, `writeWebData()` |
+| **Help › Open project website** | Opens `web/login.html` in the default browser | `MainWindow::openWebsite()` |
+| **Tools › Check rows and columns** | Runs `csv_check` on the opened CSV | `MainWindow::runCsvCheck()` |
+| **Tools › Value types per column** | Runs `datatype` on the opened CSV | `MainWindow::runDatatype()` |
+| **Tools › Clean for training…** | Asks where to save, then runs `clean_data` on the opened CSV | `MainWindow::runCleanData()` |
+| **Tools › Run the tests** | Runs the four test programs one after another | `MainWindow::runTests()` |
+
+The Tools menu looks for the programs next to `SecuroServ.exe` (they are built there), runs them with
+`QProcess` and shows their output, line by line, in a window. If one is missing it says which and to
+rebuild. The menu items that need a CSV ask you to open one first (the demo data has no file).
+
+The app finds the project folder by walking up from `SecuroServ.exe` until it finds
+`web/login.html` (e.g. from `build/` or `build/Desktop_Qt_6_…-Release/`).
+
+**How the website reads the export:** every feature page loads `real_data.js` just before `data.js`.
+If the file is there it sets `window.SS_REAL`, and `data.js` builds the flows from it instead of
+making up the sample week. It is a plain `<script>`, so it works when the page is opened by
+double-click (no server). Delete `web/real_data.js` to go back to the sample. It is in `.gitignore`,
+so an export is never committed. The brute-force page needs Tuesday or Thursday-morning data (it says
+so if the file has none).
+
 ## Project webpage (`web/`)
 
 | File | What it is |
@@ -200,21 +236,24 @@ and endpoint numbers once, so filters, graph and dashboard don't re-read text.
 | `login.html` | Sign-in page described above |
 | `site.css`, `site.js` | Shared styles, header (one button per feature page, plus Sign in / Sign out; folds into a "Features" menu on narrow screens) and footer |
 | `transitions.css`, `transitions.js` | **Page transitions** on every page: the header stays in place, the page slides left or right (by page order, or by history for the Back/Forward buttons), the highlighted feature button glides to the new one; links within a page scroll smoothly; pages are prefetched on hover. Uses cross-document View Transitions (Chrome/Edge 126+, Safari 18.2+); other browsers get a short fade; off when the system asks for reduced motion. `transitions.js` must load in `<head>` without `async`/`defer` |
-| `data.js` | **Sample data** used by the feature pages: about 3,500 generated flows over the CIC-IDS2017 capture week (3–7 July 2017), same victim network, attacker addresses and attack schedule, with simulated multi-class predictions (predicted class, confidence, top three probabilities) |
+| `data.js` | **Data** for the feature pages: the real flows from `real_data.js` if the app exported one, otherwise about 3,500 generated sample flows over the CIC-IDS2017 capture week (3–7 July 2017), same victim network, attacker addresses and attack schedule, with simulated multi-class predictions (predicted class, confidence, top three probabilities) |
+| `real_data.js` | Written by the app (**File › Export results for the website**); not in the repository |
 | `logo.svg` | Logo |
 
 The feature pages read everything from `window.SS` in `data.js` (`flows`, `devices`, `cats`, `days`).
-To show real results, replace `data.js` with a file in the same shape exported from the app
-(one object per flow: `day`, `t` (minutes since midnight), `src`, `dst`, `sport`, `dport`, `proto`
+Each flow has `day`, `t` (minutes since midnight), `src`, `dst`, `sport`, `dport`, `proto`
 (`TCP`/`UDP`/`ICMP`), `fwd`, `bwd`, `bytes`, `dur`, `label`, `predLabel`, `conf`, `probs` (top three
-`[class, probability]`), `score` (P(attack)), `pred` (predicted class is not BENIGN)).
+`[class, probability]`), `score` (P(attack)) and `pred` (predicted class is not BENIGN). Real flows
+also keep `orig`, the file's own label (e.g. `SSH-Patator`), because `label` is then the model's
+class (e.g. `BruteForce`). `real_data.js` stores each flow as one array in that order to keep the
+file small (about 3 MB for 20,000 flows).
 
 **Intrusion type:** the model is multi-class, so the pages show the type it predicts next to the
 dataset's label. The simulated model in `data.js` knows every label in the sample week; the team's
 trained model currently knows the six Wednesday classes (see `AttackClasses.h`), so the other attack
 types need more training data before the real model can name them.
 
-Open the site through a local server so the shared files load:
+Double-clicking `web/login.html` works. A local server works too:
 
 ```bash
 cd web && python -m http.server 8000   # then open http://localhost:8000

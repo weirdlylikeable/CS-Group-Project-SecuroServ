@@ -12,8 +12,13 @@
      probs      top three [class, probability] pairs, highest first
      score      P(attack) = 1 - P(BENIGN)
      proto      'TCP', 'UDP' or 'ICMP'
-   Same output on every load (seeded random numbers). Replace with real CSV output later. */
+   Same output on every load (seeded random numbers).
+   REAL RESULTS: if web/real_data.js exists (written by the desktop app: File > Export results for
+   the website), the pages load it first and show its real flows and the trained model's predictions
+   instead of this sample. Labels and predictions are then the model's six classes. Delete
+   real_data.js to go back to the sample. */
 window.SS = (function () {
+  var REAL = window.SS_REAL || null;
   var seed = 20170703;
   function rnd() { seed = seed * 16807 % 2147483647; return (seed - 1) / 2147483646; }
   function between(lo, hi) { return lo + rnd() * (hi - lo); }
@@ -134,6 +139,7 @@ window.SS = (function () {
   var WS = ['192.168.10.5', '192.168.10.8', '192.168.10.9', '192.168.10.12', '192.168.10.14', '192.168.10.15', '192.168.10.19', '192.168.10.25'];
   var EXT = ['23.15.4.24', '72.21.91.29', '104.16.207.165'];
 
+  if (!REAL) {   // ---- the made-up sample (when there is no real_data.js) ----
   // Ordinary traffic, every day
   for (var d = 0; d < 5; d++) {
     for (var i = 0; i < 170; i++) add(d, busyTime(), pick(WS), pick(EXT), rnd() < 0.8 ? 443 : 80, 'TCP', int(6, 60), int(5, 90), between(300, 1100), between(2e3, 9e4), 'BENIGN');
@@ -172,6 +178,54 @@ window.SS = (function () {
   attack(4, hm(10, 2), hm(11, 2), 95, function (t) { add(4, t, pick(BOTS), A, 8080, 'TCP', int(3, 8), int(2, 7), between(120, 400), between(100, 3000), 'Bot'); });
   attack(4, hm(13, 55), hm(14, 35), 270, function (t) { add(4, t, A, WEB, int(1, 1024), 'TCP', 1, int(0, 1), between(40, 60), between(1, 120), 'PortScan'); });
   attack(4, hm(15, 56), hm(16, 16), 250, function (t) { add(4, t, pick(['205.174.165.69', '205.174.165.70', '205.174.165.71']), WEB, 80, 'TCP', int(3, 8), int(0, 4), between(100, 600), between(1, 2e3), 'DDoS'); });
+  } else {   // ---- real flows from the desktop app ----
+    // The model's class names belong to these categories; Heartbleed is part of DoS_DDoS.
+    LABEL_CAT['DoS_DDoS'] = 'dos'; LABEL_CAT['BruteForce'] = 'brute'; LABEL_CAT['WebAttack'] = 'web';
+    var other = {};
+    REAL.flows.forEach(function (r) {
+      var f = {
+        id: 0, day: r[0], t: Math.min(END - 1, Math.max(START, r[1])), src: r[2], dst: r[3], sport: r[4], dport: r[5],
+        proto: r[6], fwd: r[7], bwd: r[8], bytes: r[9], dur: r[10], label: r[11], predLabel: r[12], conf: r[13], score: r[14],
+        probs: [[r[15], r[16]], [r[17], r[18]], [r[19], r[20]]], orig: r[21]
+      };
+      f.pred = f.predLabel !== 'BENIGN';
+      if (f.label !== 'BENIGN' && !LABEL_CAT[f.label]) other[f.label] = true;
+      flows.push(f);
+    });
+    var otherLabels = Object.keys(other);   // labels the model has no class for, e.g. "Unlabelled"
+    if (otherLabels.length) {
+      CATS.other = { name: 'Other labels', color: '#5c5c64', labels: otherLabels,
+                     about: 'Labels in this file that the trained model has no class for.' };
+      otherLabels.forEach(function (l) { LABEL_CAT[l] = 'other'; });
+    }
+    flows.forEach(function (f) { f.cat = f.label === 'BENIGN' ? null : LABEL_CAT[f.label]; });
+    // Only the categories that occur in this file, as a label or as a prediction
+    var used = {};
+    flows.forEach(function (f) { used[f.cat] = true; used[LABEL_CAT[f.predLabel]] = true; });
+    Object.keys(CATS).forEach(function (k) { if (!used[k]) delete CATS[k]; });
+    CLASSES = REAL_CLASSES.concat(otherLabels);
+    // A line at the top of every page says that these are real results.
+    document.addEventListener('DOMContentLoaded', function () {
+      var bar = document.createElement('div');
+      bar.style.cssText = 'background:#e10600;color:#fff;font:14px/1.5 system-ui,sans-serif;padding:8px 16px;text-align:center;position:relative;z-index:50';
+      bar.textContent = 'Real results: ' + REAL.source + ' · ' + flows.length.toLocaleString('en-US') + ' of ' +
+        REAL.totalFlows.toLocaleString('en-US') + ' flows shown · predictions by the trained XGBoost model · ' +
+        (REAL.accuracy * 100).toFixed(2) + '% correct on all ' + REAL.scoredFlows.toLocaleString('en-US') + ' labelled flows';
+      document.body.insertBefore(bar, document.body.firstChild);
+      // The pages' "Sample data: ..." notes describe the made-up sample; say what is shown instead.
+      document.querySelectorAll('p.sample').forEach(function (p) {
+        p.textContent = 'Real data: ' + REAL.source + ', ' + flows.length.toLocaleString('en-US') + ' of ' +
+          REAL.totalFlows.toLocaleString('en-US') + ' flows (spread evenly over each label; rare labels kept). ' +
+          'Predictions by the trained model: ' + REAL.model + '. Labels are the model\u2019s six classes; ' +
+          'the file\u2019s own labels are grouped into them.';
+      });
+      document.querySelectorAll('p.note').forEach(function (p) {
+        if (p.textContent.indexOf('In this sample') >= 0)
+          p.textContent = 'The model is multi-class: one set of trees per class, and the class with the highest ' +
+            'probability wins. It has six classes: BENIGN, DoS_DDoS, PortScan, BruteForce, WebAttack and Bot.';
+      });
+    });
+  }
 
   flows.sort(function (a, b) { return a.day - b.day || a.t - b.t; });
   flows.forEach(function (f, i) { f.id = i; });
@@ -207,7 +261,8 @@ window.SS = (function () {
   return {
     days: DAYS, start: START, end: END, devices: DEVICES, cats: CATS, labelCat: LABEL_CAT,
     flows: flows, classes: CLASSES, realClasses: REAL_CLASSES, protos: PROTOS,
-    model: { name: 'Gradient boosting (XGBoost)', objective: 'multi:softprob', rounds: 10, depth: 4, learningRate: 0.1 },
+    model: { name: 'Gradient boosting (XGBoost)', objective: 'multi:softprob', rounds: 100, depth: 5, learningRate: 0.1 },
+    real: REAL,
     esc: esc, fmt: fmt, pct: pct, clock: clock, service: service, device: device, label: label, short: short, catOf: catOf,
     groups: GROUPS, group: group, groupName: groupName
   };

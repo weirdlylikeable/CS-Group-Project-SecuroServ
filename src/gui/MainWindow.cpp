@@ -10,12 +10,23 @@
 #include "gui/ModelFile.h"
 #include "common/BatchPredictor.h"
 #include "common/FlowCsv.h"
+#include "common/WebExport.h"
 #include "common/Metrics.h"
 
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDesktopServices>
+#include <QDialog>
+#include <QDir>
+#include <QFontDatabase>
+#include <QPlainTextEdit>
+#include <QProcess>
+#include <QStandardPaths>
+#include <QUrl>
+#include <functional>
+#include <memory>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileDialog>
@@ -72,13 +83,21 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     QAction* openAct = file->addAction("&Open flow CSV…", this, &MainWindow::openCsv);
     openAct->setShortcut(QKeySequence::Open);
     file->addAction("Load &demo data", this, &MainWindow::loadDemoData);
+    file->addAction("&Export results for the website…", this, &MainWindow::exportForWebsite);
     file->addSeparator();
     file->addAction("Sign &out", this, &MainWindow::signOutRequested);
     QAction* quitAct = file->addAction("&Quit", qApp, &QApplication::quit);
     quitAct->setShortcut(QKeySequence::Quit);
 
     QMenu* view = menuBar()->addMenu("&View");
+    QMenu* tools = menuBar()->addMenu("&Tools");
+    tools->addAction("Check rows and columns (csv_check)", this, &MainWindow::runCsvCheck);
+    tools->addAction("Value types per column (datatype)", this, &MainWindow::runDatatype);
+    tools->addAction("Clean for training (CleanData)…", this, &MainWindow::runCleanData);
+    tools->addSeparator();
+    tools->addAction("Run the tests", this, &MainWindow::runTests);
     QMenu* help = menuBar()->addMenu("&Help");
+    help->addAction("Open project &website", this, &MainWindow::openWebsite);
     help->addAction("&About SecuroServ", this, &MainWindow::showAbout);
 
     // ---- Areas ---------------------------------------------------------
@@ -280,8 +299,173 @@ void MainWindow::loadDemoData()
     auto flows = demo::makeFlows();
     auto predictions = demo::makePredictions(flows);
     m_demo = true;
+    m_csvPath.clear();
+    m_sourceName = "Demo data (made-up flows, simulated predictions)";
     setData(std::move(flows), std::move(predictions), demo::makeModelInfo(),
             "Demo data · made-up flows for Wednesday 5 July 2017 in CIC-IDS2017 style · six-class model output simulated");
+}
+
+namespace {
+
+// The project folder (the one with web/login.html), found by looking upwards from the folder
+// the .exe is in: build/SecuroServ.exe -> the project folder. Empty if not found.
+QString projectFolder()
+{
+    QDir dir(QCoreApplication::applicationDirPath());
+    for (int up = 0; up < 6; ++up) {
+        if (QFileInfo::exists(dir.filePath("web/login.html")))
+            return dir.absolutePath();
+        if (!dir.cdUp())
+            break;
+    }
+    return QString();
+}
+
+} // namespace
+
+void MainWindow::exportForWebsite()
+{
+    if (m_flows.empty() || m_csvPath.isEmpty()) {   // the demo data is made up; the website has its own sample
+        QMessageBox::information(this, "Nothing to export", "Open a CSV first (File › Open flow CSV…).");
+        return;
+    }
+    const QString project = projectFolder();
+    const QString suggested = project.isEmpty() ? QDir::home().filePath("real_data.js") : project + "/web/real_data.js";
+    const QString path = QFileDialog::getSaveFileName(this, "Save results for the website (web/real_data.js)",
+                                                      suggested, "JavaScript (*.js)");
+    if (path.isEmpty())
+        return;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const WebExportResult r = writeWebData(QFile::encodeName(path).toStdString(), m_flows, m_predictions,
+                                           m_sourceName.toStdString());
+    QApplication::restoreOverrideCursor();
+    if (!r.error.empty()) {
+        QMessageBox::warning(this, "Export failed", QString::fromStdString(r.error));
+        return;
+    }
+    QString note = QString("Saved %1 flows (of %2) with the model's predictions to\n%3")
+                       .arg(QLocale().toString(qulonglong(r.written)), QLocale().toString(qulonglong(m_flows.size())),
+                            QDir::toNativeSeparators(path));
+    if (r.skipped)
+        note += QString("\n(%1 flows with a protocol other than TCP, UDP or ICMP were left out.)").arg(r.skipped);
+    if (QFileInfo(path).fileName() != "real_data.js" || !QFileInfo::exists(QFileInfo(path).dir().filePath("login.html")))
+        note += "\n\nThe website only reads it as real_data.js in its web folder, so copy it there."
+                "\nOpen the website now?";
+    else
+        note += "\n\nThe website's pages now show these results (delete the file to go back to the sample)."
+                "\nOpen the website now?";
+    if (QMessageBox::question(this, "Exported for the website", note) == QMessageBox::Yes)
+        openWebsite();
+}
+
+void MainWindow::openWebsite()
+{
+    const QString project = projectFolder();
+    if (project.isEmpty()) {
+        QMessageBox::information(this, "Website not found",
+            "Could not find the project's web folder next to the app.\n"
+            "Open web/login.html from the project folder in your browser.");
+        return;
+    }
+    QDesktopServices::openUrl(QUrl::fromLocalFile(project + "/web/login.html"));
+}
+
+QString MainWindow::csvForTool()
+{
+    if (!m_csvPath.isEmpty())
+        return m_csvPath;
+    return QFileDialog::getOpenFileName(this, "Choose a CIC-IDS2017 flow CSV", QString(),
+                                        "CSV files (*.csv);;All files (*)");
+}
+
+void MainWindow::runCsvCheck()
+{
+    const QString csv = csvForTool();
+    if (!csv.isEmpty())
+        runPrograms("csv_check: rows and columns of " + QFileInfo(csv).fileName(), {{"csv_check", csv}});
+}
+
+void MainWindow::runDatatype()
+{
+    const QString csv = csvForTool();
+    if (!csv.isEmpty())
+        runPrograms("datatype: value types in " + QFileInfo(csv).fileName(), {{"datatype", csv}});
+}
+
+void MainWindow::runCleanData()
+{
+    const QString csv = csvForTool();
+    if (csv.isEmpty())
+        return;
+    const QFileInfo in(csv);
+    const QString out = QFileDialog::getSaveFileName(this, "Save the cleaned file (train.csv layout)",
+                                                     in.dir().filePath(in.completeBaseName() + "_clean.csv"),
+                                                     "CSV files (*.csv)");
+    if (!out.isEmpty())
+        runPrograms("CleanData: " + in.fileName(), {{"clean_data", csv, out}});
+}
+
+void MainWindow::runTests()
+{
+    runPrograms("Tests", {{"test_auth"}, {"test_flowfilter"}, {"test_metrics"}, {"test_treemodel"}});
+}
+
+void MainWindow::runPrograms(const QString& title, const QList<QStringList>& commands)
+{
+    // The programs are built into the same folder as the app (see CMakeLists.txt).
+    const QString here = QCoreApplication::applicationDirPath();
+    for (const QStringList& c : commands) {
+        if (QStandardPaths::findExecutable(c.first(), {here}).isEmpty()) {
+            QMessageBox::information(this, "Program not built",
+                QString("%1 is not in %2.\n\nBuild the project again: CMake builds the data tools and the "
+                        "tests together with the app.").arg(c.first(), QDir::toNativeSeparators(here)));
+            return;
+        }
+    }
+
+    auto* dialog = new QDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(title);
+    dialog->resize(820, 560);
+    auto* output = new QPlainTextEdit(dialog);
+    output->setReadOnly(true);
+    output->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    auto* close = new QPushButton("Close", dialog);
+    connect(close, &QPushButton::clicked, dialog, &QDialog::close);
+    auto* layout = new QVBoxLayout(dialog);
+    layout->addWidget(output);
+    layout->addWidget(close, 0, Qt::AlignRight);
+
+    auto* process = new QProcess(dialog);   // closing the window stops a program that is still running
+    process->setProcessChannelMode(QProcess::MergedChannels);
+    process->setWorkingDirectory(QDir::tempPath());   // test_treemodel writes a small file there
+    auto queue = std::make_shared<QList<QStringList>>(commands);
+    auto startNext = std::make_shared<std::function<void()>>();
+    *startNext = [process, output, queue, here] {
+        if (queue->isEmpty()) {
+            output->appendPlainText("\nAll done.");
+            return;
+        }
+        const QStringList c = queue->takeFirst();
+        output->appendPlainText("> " + c.join(' ') + "\n");
+        process->start(QStandardPaths::findExecutable(c.first(), {here}), c.mid(1));
+    };
+    connect(process, &QProcess::readyRead, output, [process, output] {
+        output->moveCursor(QTextCursor::End);
+        output->insertPlainText(QString::fromLocal8Bit(process->readAll()));
+        output->moveCursor(QTextCursor::End);
+    });
+    connect(process, &QProcess::finished, output, [output, startNext](int code, QProcess::ExitStatus status) {
+        output->appendPlainText(status == QProcess::NormalExit ? QString("[finished, exit code %1]\n").arg(code)
+                                                               : QString("[stopped]\n"));
+        (*startNext)();
+    });
+    connect(process, &QProcess::errorOccurred, output, [output](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart)
+            output->appendPlainText("[could not start the program]");
+    });
+    dialog->show();
+    (*startNext)();
 }
 
 void MainWindow::openCsv()
@@ -341,6 +525,8 @@ bool MainWindow::openCsvFile(const QString& path)
     }
     const std::size_t flowCount = result.flows.size();
     m_demo = false;
+    m_csvPath = path;
+    m_sourceName = QFileInfo(path).fileName();
     setData(std::move(result.flows), std::move(predictions), m_trainedInfo,
             QString("%1 · %2 flows · predictions by the trained XGBoost model (ml/model_100_rounds.json)")
                 .arg(QFileInfo(path).fileName(), QLocale().toString(qulonglong(flowCount))));

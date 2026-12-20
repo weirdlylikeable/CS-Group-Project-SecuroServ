@@ -3,12 +3,15 @@
 // all 692,703 Wednesday flows got the same class (probabilities within 0.000001).
 #include "common/BatchPredictor.h"
 #include "common/FlowCsv.h"
+#include "common/FlowFilter.h"
 #include "common/TreeModel.h"
+#include "common/WebExport.h"
 
 #include <array>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <sstream>
 
 static int failures = 0;
 #define CHECK(cond)                                                     \
@@ -104,7 +107,44 @@ int main()
     CHECK(!readFlowCsv("does_not_exist.csv", {}, {}).error.empty());
     std::remove(path);
 
+    // WebExport: the file the website loads. Two TCP flows and one with another protocol (left out);
+    // the web-attack label is grouped into its class name, and the file's own label is kept too.
+    {
+        std::vector<FlowRecord> flows(3);
+        const char* labels[3] = {"BENIGN", "Web Attack - XSS", "BENIGN"};
+        for (std::size_t i = 0; i < 3; ++i) {
+            flows[i].id = i;
+            flows[i].sourceIP = "172.16.0.1";
+            flows[i].destinationIP = "192.168.10.50";
+            flows[i].destinationPort = 80;
+            flows[i].protocol = i == 2 ? 0 : 6;
+            flows[i].timestamp = "6/7/2017 10:43";
+            flows[i].originalLabel = labels[i];
+        }
+        prepareFlows(flows);
+        std::vector<Prediction> preds(3);
+        for (std::size_t i = 0; i < 3; ++i) {
+            preds[i].flowId = i;
+            preds[i].probabilities[i == 1 ? 4 : attack::kBenign] = 1.0;   // 4 = WebAttack
+            preds[i].pickClass();
+        }
+        const char* out = "test_real_data.js";
+        const WebExportResult w = writeWebData(out, flows, preds, "test.csv");
+        CHECK(w.error.empty() && w.written == 2 && w.skipped == 1);
+        std::ifstream in(out, std::ios::binary);
+        std::stringstream text;
+        text << in.rdbuf();
+        const std::string js = text.str();
+        CHECK(js.find("window.SS_REAL = {") != std::string::npos);
+        CHECK(js.find("\"WebAttack\"") != std::string::npos);
+        CHECK(js.find("\"Web Attack - XSS\"") != std::string::npos);
+        CHECK(js.find("accuracy: 1.00000") != std::string::npos);
+        in.close();
+        std::remove(out);
+        CHECK(!writeWebData("no_such_folder/x.js", flows, preds, "test.csv").error.empty());
+    }
+
     if (failures == 0)
-        std::printf("All model and CSV reader tests passed.\n");
+        std::printf("All model, CSV reader and website export tests passed.\n");
     return failures == 0 ? 0 : 1;
 }

@@ -71,6 +71,7 @@
 <footer class="foot" id="sitefoot"></footer>
 
 <script src="site.js"></script>
+<script src="real_data.js"></script>
 <script src="data.js"></script>
 <script>
 {
@@ -91,7 +92,9 @@ const srcText=o=>{const t=top(o);return t.length>2?`${esc(t[0][0])} and ${t.leng
 
 // Finding + stats
 const total=att.length,caught=att.filter(f=>f.pred).length,worst=[...cats].sort((a,b)=>a.c/a.n-b.c/b.n)[0];
-document.getElementById('finding').textContent=`${cats.length} kinds of intrusion across the capture week. ${cats[0].name} makes up ${S.pct(cats[0].n/total)} of attack flows; ${worst.name.toLowerCase()} is the hardest for the model, with only ${S.pct(worst.c/worst.n)} of its flows caught.`;
+document.getElementById('finding').textContent=cats.length===1
+  ? `One kind of intrusion in this data: ${cats[0].name}. The model caught ${S.pct(cats[0].c/cats[0].n)} of its flows.`
+  : `${cats.length} kinds of intrusion across the capture week. ${cats[0].name} makes up ${S.pct(cats[0].n/total)} of attack flows; ${worst.name.toLowerCase()} is the hardest for the model, with only ${S.pct(worst.c/worst.n)} of its flows caught.`;
 document.getElementById('stats').innerHTML=[[fmt(total),'Attack flows',true],[String(cats.length),'Intrusion types'],[String(labels.length),'Dataset labels'],[S.pct(caught/total,1),'Caught by the model'],[S.pct(att.filter(f=>f.predLabel===f.label).length/total,1),'Right type named'],[fmt(total-caught),'Missed']].map(([v,l,a])=>`<div class="stat${a?' alert':''}"><b>${v}</b><span>${l}</span></div>`).join('');
 
 // Cards
